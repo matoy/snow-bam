@@ -767,6 +767,9 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
     expect(schema.relations.find((r) => r.id === 'lb-service-to-pool-depends')?.label).toBe(
       'LB Service → LB Pool',
     );
+    const lbPoolToRes = schema.relations.find((r) => r.id === 'lb-pool-to-server');
+    expect(lbPoolToRes?.label).toBe('LB Pool → Resource');
+    expect(lbPoolToRes?.toClasses).toEqual(['cmdb_ci_server', 'cmdb_ci_cmp_resource']);
 
     const svcToInfra = schema.relations.find((r) => r.id === 'service-to-infra');
     expect(svcToInfra?.fromClasses).toEqual(['cmdb_ci_service']);
