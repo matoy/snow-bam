@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { and, eq, gt, sql } from 'drizzle-orm';
+import { and, eq, gt, lte, sql } from 'drizzle-orm';
 import type {
   AuthUser,
   DomainRole,
@@ -20,6 +20,7 @@ import { getDb } from '../db/client.js';
 import {
   domainMemberships,
   domains,
+  oidcAuthStates,
   teamMemberships,
   teams,
   userSessions,
@@ -41,31 +42,32 @@ declare module 'fastify' {
 
 export async function hydrateAuthUser(userId: string): Promise<AuthUser | null> {
   const db = getDb();
-  const [userRow] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+  const [userRows, dmRows, tmRows] = await Promise.all([
+    db.select().from(users).where(eq(users.id, userId)).limit(1),
+    db
+      .select({
+        domainId: domainMemberships.domainId,
+        domainName: domains.name,
+        role: domainMemberships.role,
+      })
+      .from(domainMemberships)
+      .innerJoin(domains, eq(domains.id, domainMemberships.domainId))
+      .where(eq(domainMemberships.userId, userId)),
+    db
+      .select({
+        teamId: teamMemberships.teamId,
+        teamName: teams.name,
+        domainId: teams.domainId,
+        domainName: domains.name,
+        role: teamMemberships.role,
+      })
+      .from(teamMemberships)
+      .innerJoin(teams, eq(teams.id, teamMemberships.teamId))
+      .innerJoin(domains, eq(domains.id, teams.domainId))
+      .where(eq(teamMemberships.userId, userId)),
+  ]);
+  const userRow = userRows[0];
   if (!userRow) return null;
-
-  const dmRows = await db
-    .select({
-      domainId: domainMemberships.domainId,
-      domainName: domains.name,
-      role: domainMemberships.role,
-    })
-    .from(domainMemberships)
-    .innerJoin(domains, eq(domains.id, domainMemberships.domainId))
-    .where(eq(domainMemberships.userId, userId));
-
-  const tmRows = await db
-    .select({
-      teamId: teamMemberships.teamId,
-      teamName: teams.name,
-      domainId: teams.domainId,
-      domainName: domains.name,
-      role: teamMemberships.role,
-    })
-    .from(teamMemberships)
-    .innerJoin(teams, eq(teams.id, teamMemberships.teamId))
-    .innerJoin(domains, eq(domains.id, teams.domainId))
-    .where(eq(teamMemberships.userId, userId));
 
   return {
     id: userRow.id,
@@ -189,27 +191,75 @@ export async function loadSessionHook(req: FastifyRequest): Promise<void> {
   req.authUser = realUser;
 }
 
+export async function pruneExpiredAuthState(): Promise<{
+  deletedSessions: number;
+  deletedOidcStates: number;
+}> {
+  const db = getDb();
+  const now = new Date();
+  const [deletedSessions, deletedOidcStates] = await Promise.all([
+    db
+      .delete(userSessions)
+      .where(lte(userSessions.expiresAt, now))
+      .returning({ id: userSessions.id }),
+    db
+      .delete(oidcAuthStates)
+      .where(lte(oidcAuthStates.expiresAt, now))
+      .returning({ state: oidcAuthStates.state }),
+  ]);
+  return {
+    deletedSessions: deletedSessions.length,
+    deletedOidcStates: deletedOidcStates.length,
+  };
+}
+
+function isAllowedOrigin(candidateUrl: string, req: FastifyRequest): boolean {
+  const parsedOrigin = new URL(candidateUrl).origin;
+  const envOrigin = new URL(getEnv().APP_BASE_URL).origin;
+  const hostHeader = req.headers.host;
+  if (parsedOrigin === envOrigin) return true;
+  if (
+    hostHeader &&
+    (parsedOrigin === `http://${hostHeader}` || parsedOrigin === `https://${hostHeader}`)
+  ) {
+    return true;
+  }
+  return false;
+}
+
 export function verifyCsrfOrigin(req: FastifyRequest, reply: FastifyReply): boolean {
   const method = req.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
 
-  const origin = req.headers.origin;
-  if (!origin) return true; // Non-browser API clients / same-origin form posts without Origin
-
-  try {
-    const reqOrigin = new URL(origin).origin;
-    const envOrigin = new URL(getEnv().APP_BASE_URL).origin;
-    const hostHeader = req.headers.host;
-    if (reqOrigin === envOrigin) return true;
-    if (hostHeader && (origin === `http://${hostHeader}` || origin === `https://${hostHeader}`)) {
-      return true;
-    }
-  } catch {
-    // fall through to 403
+  const secFetchSite = req.headers['sec-fetch-site'];
+  if (secFetchSite === 'cross-site') {
+    reply.code(403).send({ error: 'CSRF cross-site request blocked' });
+    return false;
   }
 
-  reply.code(403).send({ error: 'CSRF origin check failed' });
-  return false;
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      if (isAllowedOrigin(origin, req)) return true;
+    } catch {
+      // fall through to 403
+    }
+    reply.code(403).send({ error: 'CSRF origin check failed' });
+    return false;
+  }
+
+  const referer = req.headers.referer;
+  if (referer) {
+    try {
+      if (isAllowedOrigin(referer, req)) return true;
+    } catch {
+      // fall through to 403
+    }
+    reply.code(403).send({ error: 'CSRF referer check failed' });
+    return false;
+  }
+
+  return true; // Non-browser API clients without Origin/Referer/cross-site Fetch Metadata
 }
 
 export function requireAuth(req: FastifyRequest, reply: FastifyReply): AuthUser | null {

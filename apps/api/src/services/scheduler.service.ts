@@ -6,6 +6,7 @@ import {
 } from './settings.service.js';
 import { hasActiveSyncRun, runAutoCentreonSync, runAutoServiceNowSync } from './sync.service.js';
 import { createDatabaseSnapshot } from './backup.service.js';
+import { pruneExpiredAuthState } from '../security/auth.js';
 
 export interface SchedulerJobStatus {
   enabled: boolean;
@@ -79,6 +80,26 @@ const snapshotState: JobRuntime = {
 
 let activeLogger: LoggerLike | null = null;
 let stopped = false;
+let authPruneTimer: NodeJS.Timeout | null = null;
+
+function clearAuthPruneTimer() {
+  if (authPruneTimer) {
+    clearInterval(authPruneTimer);
+    authPruneTimer = null;
+  }
+}
+
+async function runAuthPruneTick(): Promise<void> {
+  if (stopped) return;
+  try {
+    const pruned = await pruneExpiredAuthState();
+    if (pruned.deletedSessions > 0 || pruned.deletedOidcStates > 0) {
+      activeLogger?.info(pruned, 'Pruned expired auth sessions and OIDC states');
+    }
+  } catch (err) {
+    activeLogger?.warn({ err }, 'Failed to prune expired auth state');
+  }
+}
 
 function clearTimer(state: JobRuntime) {
   if (state.timer) {
@@ -278,6 +299,9 @@ async function scheduleSnapshots(expectedGen: number): Promise<void> {
 export async function startBackgroundSchedulers(logger?: LoggerLike): Promise<void> {
   activeLogger = logger ?? null;
   stopped = false;
+  clearAuthPruneTimer();
+  authPruneTimer = setInterval(() => void runAuthPruneTick(), 60 * 60 * 1000);
+  authPruneTimer.unref?.();
   await rescheduleBackgroundSchedulers();
 }
 
@@ -304,6 +328,7 @@ export function stopBackgroundSchedulers(): void {
   clearTimer(snowState);
   clearTimer(centreonState);
   clearTimer(snapshotState);
+  clearAuthPruneTimer();
 }
 
 export function getSchedulerStatus(): SchedulerStatusSnapshot {

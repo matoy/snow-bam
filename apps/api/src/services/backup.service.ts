@@ -1,7 +1,11 @@
+import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { desc, eq, notLike, sql } from 'drizzle-orm';
+import type { PgTable } from 'drizzle-orm/pg-core';
+import { z } from 'zod';
 import type { AuthUser } from '@snow-bam/shared';
-import { getDb } from '../db/client.js';
+import { getDb, type AppDb } from '../db/client.js';
 import {
   appSettings,
   cmdbItems,
@@ -26,32 +30,59 @@ import { getDbSnapshotConfig } from './settings.service.js';
 import { invalidateHealthSummaryCache } from './diagram.service.js';
 import { rescheduleBackgroundSchedulers } from './scheduler.service.js';
 
+const gzipAsync = promisify(zlib.gzip);
+const gunzipAsync = promisify(zlib.gunzip);
+
+export const MAX_BACKUP_DECOMPRESSED_BYTES = 100 * 1024 * 1024; // 100 MiB zip-bomb guard
+
+const TableRowsSchema = z.array(z.record(z.string(), z.unknown()));
+
+export const DatabaseBackupTablesSchema = z.object({
+  users: TableRowsSchema,
+  app_settings: TableRowsSchema,
+  domains: TableRowsSchema,
+  domain_memberships: TableRowsSchema,
+  teams: TableRowsSchema,
+  team_memberships: TableRowsSchema,
+  cmdb_items: TableRowsSchema,
+  cmdb_relations: TableRowsSchema,
+  domain_applications: TableRowsSchema,
+  team_applications: TableRowsSchema,
+  environment_diagrams: TableRowsSchema,
+  diagram_redundancy_groups: TableRowsSchema,
+  diagram_nodes: TableRowsSchema,
+  component_centreon_bindings: TableRowsSchema,
+  diagram_edges: TableRowsSchema,
+  diagram_annotations: TableRowsSchema,
+  downtime_executions: TableRowsSchema,
+});
+
+export const DatabaseBackupPayloadSchema = z.object({
+  format: z.literal('snow-bam-backup'),
+  version: z.literal(1),
+  exportedAt: z.string().min(1),
+  includeSecrets: z.boolean(),
+  checksumSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+  rowCounts: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  tables: DatabaseBackupTablesSchema,
+});
+
+export type DatabaseBackupTables = z.infer<typeof DatabaseBackupTablesSchema>;
+
 export interface DatabaseBackupPayload {
   format: 'snow-bam-backup';
   version: 1;
   exportedAt: string;
   includeSecrets: boolean;
+  checksumSha256: string;
   rowCounts: Record<string, number>;
-  tables: {
-    users: Array<Record<string, unknown>>;
-    app_settings: Array<Record<string, unknown>>;
-    domains: Array<Record<string, unknown>>;
-    domain_memberships: Array<Record<string, unknown>>;
-    teams: Array<Record<string, unknown>>;
-    team_memberships: Array<Record<string, unknown>>;
-    cmdb_items: Array<Record<string, unknown>>;
-    cmdb_relations: Array<Record<string, unknown>>;
-    domain_applications: Array<Record<string, unknown>>;
-    team_applications: Array<Record<string, unknown>>;
-    environment_diagrams: Array<Record<string, unknown>>;
-    diagram_redundancy_groups: Array<Record<string, unknown>>;
-    diagram_nodes: Array<Record<string, unknown>>;
-    component_centreon_bindings: Array<Record<string, unknown>>;
-    diagram_edges: Array<Record<string, unknown>>;
-    diagram_annotations: Array<Record<string, unknown>>;
-    downtime_executions: Array<Record<string, unknown>>;
-  };
+  tables: DatabaseBackupTables;
 }
+
+type ValidatedBackupPayload = z.infer<typeof DatabaseBackupPayloadSchema>;
 
 export interface SnapshotSummary {
   id: string;
@@ -87,14 +118,24 @@ function reviveDates<T extends Record<string, unknown>>(row: T): T {
   return out as T;
 }
 
-function isValidBackup(raw: unknown): raw is DatabaseBackupPayload {
-  if (!raw || typeof raw !== 'object') return false;
-  const obj = raw as Partial<DatabaseBackupPayload>;
-  return (
-    obj.format === 'snow-bam-backup' &&
-    obj.version === 1 &&
-    Boolean(obj.tables && typeof obj.tables === 'object')
-  );
+export function computeBackupChecksum(tables: DatabaseBackupTables): string {
+  return crypto.createHash('sha256').update(JSON.stringify(tables), 'utf8').digest('hex');
+}
+
+function validateBackupOrThrow(raw: unknown): ValidatedBackupPayload {
+  const parsed = DatabaseBackupPayloadSchema.safeParse(raw);
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    const where = firstIssue ? ` (${firstIssue.path.join('.')}: ${firstIssue.message})` : '';
+    throw new Error(`Invalid backup format (expected snow-bam-backup v1)${where}.`);
+  }
+  if (parsed.data.checksumSha256) {
+    const actual = computeBackupChecksum(parsed.data.tables);
+    if (actual !== parsed.data.checksumSha256) {
+      throw new Error('Backup integrity check failed (SHA-256 checksum mismatch).');
+    }
+  }
+  return parsed.data;
 }
 
 /**
@@ -145,7 +186,7 @@ export async function exportDatabaseBackup(
     db.select().from(downtimeExecutions),
   ]);
 
-  const tables: DatabaseBackupPayload['tables'] = {
+  const tables: DatabaseBackupTables = {
     users: userRows,
     app_settings: settingRows,
     domains: domainRows,
@@ -175,6 +216,7 @@ export async function exportDatabaseBackup(
     version: 1,
     exportedAt: new Date().toISOString(),
     includeSecrets,
+    checksumSha256: computeBackupChecksum(tables),
     rowCounts,
     tables,
   };
@@ -203,7 +245,7 @@ export async function createDatabaseSnapshot(options: {
   const includeSecrets = options.includeSecrets ?? cfg.includeSecrets;
   const backup = await exportDatabaseBackup(includeSecrets);
   const rawJson = JSON.stringify(backup);
-  const compressed = zlib.gzipSync(Buffer.from(rawJson, 'utf8'));
+  const compressed = await gzipAsync(Buffer.from(rawJson, 'utf8'));
   const label =
     options.label?.trim() ||
     `${options.trigger === 'scheduled' ? 'Scheduled' : options.trigger === 'pre_import' ? 'Pre-import safety' : 'Manual'} snapshot (${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC)`;
@@ -277,17 +319,22 @@ export async function listDatabaseSnapshots(): Promise<SnapshotSummary[]> {
 
 export async function exportDatabaseBackupGzip(
   includeSecrets: boolean,
-): Promise<{ buffer: Buffer; rowCounts: Record<string, number> }> {
+): Promise<{ buffer: Buffer; rowCounts: Record<string, number>; checksumSha256: string }> {
   const backup = await exportDatabaseBackup(includeSecrets);
-  const buffer = zlib.gzipSync(Buffer.from(JSON.stringify(backup), 'utf8'));
-  return { buffer, rowCounts: backup.rowCounts };
+  const buffer = await gzipAsync(Buffer.from(JSON.stringify(backup), 'utf8'));
+  return { buffer, rowCounts: backup.rowCounts, checksumSha256: backup.checksumSha256 };
 }
 
-export function parseDatabaseBackupInput(raw: unknown): unknown {
+export async function parseDatabaseBackupInput(raw: unknown): Promise<unknown> {
   if (Buffer.isBuffer(raw)) {
     const isGzip = raw.length >= 2 && raw[0] === 0x1f && raw[1] === 0x8b;
-    const text = isGzip ? zlib.gunzipSync(raw).toString('utf8') : raw.toString('utf8');
-    return JSON.parse(text) as unknown;
+    const textBuf = isGzip
+      ? await gunzipAsync(raw, { maxOutputLength: MAX_BACKUP_DECOMPRESSED_BYTES })
+      : raw;
+    if (textBuf.length > MAX_BACKUP_DECOMPRESSED_BYTES) {
+      throw new Error('Backup payload exceeds maximum allowed size (100 MiB).');
+    }
+    return JSON.parse(textBuf.toString('utf8')) as unknown;
   }
   return raw;
 }
@@ -310,13 +357,15 @@ export async function getDatabaseSnapshotGzipBuffer(
 
 export async function getDatabaseSnapshotPayload(
   id: string,
-): Promise<{ label: string; backup: DatabaseBackupPayload } | null> {
+): Promise<{ label: string; backup: ValidatedBackupPayload } | null> {
   const db = getDb();
   const [row] = await db.select().from(dbSnapshots).where(eq(dbSnapshots.id, id)).limit(1);
   if (!row) return null;
-  const jsonBuf = zlib.gunzipSync(Buffer.from(row.payloadGzipBase64, 'base64'));
-  const backup = JSON.parse(jsonBuf.toString('utf8')) as DatabaseBackupPayload;
-  if (!isValidBackup(backup)) throw new Error('Stored snapshot payload is invalid');
+  const jsonBuf = await gunzipAsync(Buffer.from(row.payloadGzipBase64, 'base64'), {
+    maxOutputLength: MAX_BACKUP_DECOMPRESSED_BYTES,
+  });
+  const parsed = JSON.parse(jsonBuf.toString('utf8')) as unknown;
+  const backup = validateBackupOrThrow(parsed);
   return { label: row.label, backup };
 }
 
@@ -329,22 +378,24 @@ export async function deleteDatabaseSnapshot(id: string): Promise<boolean> {
   return deleted.length > 0;
 }
 
-async function insertChunked(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  tx: any,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  table: any,
-  rows: Array<Record<string, unknown>> | undefined,
+type DbTransaction = Parameters<Parameters<AppDb['transaction']>[0]>[0];
+
+async function insertChunked<TTable extends PgTable>(
+  tx: DbTransaction,
+  table: TTable,
+  rows: Array<Record<string, unknown>>,
 ): Promise<void> {
-  if (!rows || rows.length === 0) return;
+  if (rows.length === 0) return;
   for (let i = 0; i < rows.length; i += 200) {
-    const chunk = rows.slice(i, i + 200).map((r) => reviveDates(r));
-    await tx.insert(table).values(chunk).onConflictDoNothing();
+    const chunk = rows.slice(i, i + 200).map((r) => reviveDates(r)) as Array<
+      TTable['$inferInsert']
+    >;
+    await tx.insert(table).values(chunk);
   }
 }
 
 /**
- * Restores a validated backup inside a single PostgreSQL transaction.
+ * Restores a validated backup inside a single atomic PostgreSQL transaction.
  * Automatically captures a pre-import safety snapshot and preserves the acting Global Admin
  * row (and existing encrypted secrets if the backup excludes secrets).
  */
@@ -352,9 +403,7 @@ export async function importDatabaseBackup(
   rawBackup: unknown,
   actor: AuthUser,
 ): Promise<{ rowCounts: Record<string, number>; safetySnapshotId: string | null }> {
-  if (!isValidBackup(rawBackup)) {
-    throw new Error('Invalid backup format (expected snow-bam-backup v1).');
-  }
+  const backup = validateBackupOrThrow(rawBackup);
 
   let safetySnapshotId: string | null = null;
   try {
@@ -369,7 +418,6 @@ export async function importDatabaseBackup(
   }
 
   const db = getDb();
-  const backup = rawBackup;
 
   const [existingAdmin] = await db.select().from(users).where(eq(users.id, actor.id)).limit(1);
   const existingSecrets = backup.includeSecrets
@@ -399,13 +447,10 @@ export async function importDatabaseBackup(
     await tx.delete(appSettings);
     await tx.delete(users);
 
-    // Re-insert in FK dependency order
+    // Re-insert in strict FK dependency order (fails & rolls back atomically on duplicates/FK errors)
     await insertChunked(tx, users, backup.tables.users);
-    if (
-      existingAdmin &&
-      !(backup.tables.users ?? []).some((u) => String(u.id) === existingAdmin.id)
-    ) {
-      await tx.insert(users).values(existingAdmin).onConflictDoNothing();
+    if (existingAdmin && !backup.tables.users.some((u) => String(u.id) === existingAdmin.id)) {
+      await tx.insert(users).values(existingAdmin);
     }
 
     await insertChunked(tx, appSettings, backup.tables.app_settings);
@@ -448,7 +493,7 @@ export async function importDatabaseBackup(
 
   const rowCounts: Record<string, number> = {};
   for (const [k, list] of Object.entries(backup.tables)) {
-    rowCounts[k] = Array.isArray(list) ? list.length : 0;
+    rowCounts[k] = list.length;
   }
   return { rowCounts, safetySnapshotId };
 }

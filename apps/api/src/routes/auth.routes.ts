@@ -41,48 +41,52 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     return { user: req.authUser };
   });
 
-  app.post('/api/v1/auth/login', async (req, reply) => {
-    const oidc = await getOidcConfig();
-    if (!oidc.breakGlassLocalEnabled) {
-      return reply.code(403).send({ error: 'Local break-glass login is disabled' });
-    }
+  app.post(
+    '/api/v1/auth/login',
+    { config: { rateLimit: { max: 25, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const oidc = await getOidcConfig();
+      if (!oidc.breakGlassLocalEnabled) {
+        return reply.code(403).send({ error: 'Local break-glass login is disabled' });
+      }
 
-    const parsed = LocalLoginSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: 'Invalid credentials payload' });
-    }
+      const parsed = LocalLoginSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid credentials payload' });
+      }
 
-    const email = parsed.data.email.trim().toLowerCase();
-    const db = getDb();
-    const [row] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+      const email = parsed.data.email.trim().toLowerCase();
+      const db = getDb();
+      const [row] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
-    if (
-      !row ||
-      !row.isLocalAccount ||
-      !row.passwordHash ||
-      row.status !== 'ACTIVE' ||
-      !verifyPassword(parsed.data.password, row.passwordHash)
-    ) {
-      return reply.code(401).send({ error: 'Invalid email or password' });
-    }
+      if (
+        !row ||
+        !row.isLocalAccount ||
+        !row.passwordHash ||
+        row.status !== 'ACTIVE' ||
+        !verifyPassword(parsed.data.password, row.passwordHash)
+      ) {
+        return reply.code(401).send({ error: 'Invalid email or password' });
+      }
 
-    await db
-      .update(users)
-      .set({ lastLoginAt: new Date(), updatedAt: new Date() })
-      .where(eq(users.id, row.id));
+      await db
+        .update(users)
+        .set({ lastLoginAt: new Date(), updatedAt: new Date() })
+        .where(eq(users.id, row.id));
 
-    await createUserSession(row.id, reply, req);
-    const hydrated = await hydrateAuthUser(row.id);
+      await createUserSession(row.id, reply, req);
+      const hydrated = await hydrateAuthUser(row.id);
 
-    await recordAudit({
-      actor: hydrated,
-      action: 'auth.local_login',
-      targetType: 'user',
-      targetId: row.id,
-    });
+      await recordAudit({
+        actor: hydrated,
+        action: 'auth.local_login',
+        targetType: 'user',
+        targetId: row.id,
+      });
 
-    return { user: hydrated };
-  });
+      return { user: hydrated };
+    },
+  );
 
   app.post('/api/v1/auth/logout', async (req, reply) => {
     await destroyUserSession(req, reply);

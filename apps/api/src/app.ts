@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
+import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
 import { getEnv } from './config.js';
 import { checkDbHealth } from './db/client.js';
@@ -26,7 +28,15 @@ export async function buildApp() {
       level: env.LOG_LEVEL,
     },
     trustProxy: true,
-    bodyLimit: 50 * 1024 * 1024,
+    bodyLimit: 2 * 1024 * 1024,
+  });
+
+  await app.register(compress, {
+    threshold: 1024,
+  });
+
+  await app.register(rateLimit, {
+    global: false,
   });
 
   await app.register(helmet, {

@@ -1035,16 +1035,16 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
     expect(res).toEqual([]);
   });
 
-  it('parses gzipped JSON buffers, plain UTF-8 buffers, and object backup payloads', () => {
+  it('parses gzipped JSON buffers, plain UTF-8 buffers, and object backup payloads', async () => {
     const sample = { format: 'snow-bam-backup', version: 1, tables: { users: [] } };
     const jsonBuf = Buffer.from(JSON.stringify(sample), 'utf8');
     const gzBuf = zlib.gzipSync(jsonBuf);
 
     expect(gzBuf[0]).toBe(0x1f);
     expect(gzBuf[1]).toBe(0x8b);
-    expect(parseDatabaseBackupInput(gzBuf)).toEqual(sample);
-    expect(parseDatabaseBackupInput(jsonBuf)).toEqual(sample);
-    expect(parseDatabaseBackupInput(sample)).toEqual(sample);
+    expect(await parseDatabaseBackupInput(gzBuf)).toEqual(sample);
+    expect(await parseDatabaseBackupInput(jsonBuf)).toEqual(sample);
+    expect(await parseDatabaseBackupInput(sample)).toEqual(sample);
   });
 
   it('resolves environment used_for and enriches cmdb_ci_service records in LiveSnowConnector', async () => {

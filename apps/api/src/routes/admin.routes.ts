@@ -298,43 +298,59 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
     return getRedactedAdminSettings();
   });
 
-  app.post('/api/v1/admin/test/servicenow', async (req, reply) => {
-    const admin = requireGlobalAdmin(req, reply);
-    if (!admin) return;
-    try {
-      const snow = await getSnowConnector();
-      return await snow.testConnection();
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : 'Test failed' };
-    }
-  });
+  app.post(
+    '/api/v1/admin/test/servicenow',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const admin = requireGlobalAdmin(req, reply);
+      if (!admin) return;
+      try {
+        const snow = await getSnowConnector();
+        return await snow.testConnection();
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : 'Test failed' };
+      }
+    },
+  );
 
-  app.post('/api/v1/admin/test/centreon', async (req, reply) => {
-    const admin = requireGlobalAdmin(req, reply);
-    if (!admin) return;
-    try {
-      const centreon = await getCentreonConnector();
-      return await centreon.testConnection();
-    } catch (err) {
-      return { ok: false, message: err instanceof Error ? err.message : 'Test failed' };
-    }
-  });
+  app.post(
+    '/api/v1/admin/test/centreon',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const admin = requireGlobalAdmin(req, reply);
+      if (!admin) return;
+      try {
+        const centreon = await getCentreonConnector();
+        return await centreon.testConnection();
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : 'Test failed' };
+      }
+    },
+  );
 
-  app.post('/api/v1/admin/test/oidc', async (req, reply) => {
-    const admin = requireGlobalAdmin(req, reply);
-    if (!admin) return;
-    const cfg = await getOidcConfig();
-    const secret = await getSecret(SETTING_KEYS.secretOidcClientSecret);
-    return testOidcDiscovery(cfg, secret);
-  });
+  app.post(
+    '/api/v1/admin/test/oidc',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const admin = requireGlobalAdmin(req, reply);
+      if (!admin) return;
+      const cfg = await getOidcConfig();
+      const secret = await getSecret(SETTING_KEYS.secretOidcClientSecret);
+      return testOidcDiscovery(cfg, secret);
+    },
+  );
 
-  app.post('/api/v1/admin/test/notification', async (req, reply) => {
-    const admin = requireGlobalAdmin(req, reply);
-    if (!admin) return;
-    const parsed = z.object({ email: z.string().email().optional() }).safeParse(req.body ?? {});
-    const targetEmail = parsed.success && parsed.data.email ? parsed.data.email : admin.email;
-    return sendTestNotification(targetEmail);
-  });
+  app.post(
+    '/api/v1/admin/test/notification',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const admin = requireGlobalAdmin(req, reply);
+      if (!admin) return;
+      const parsed = z.object({ email: z.string().email().optional() }).safeParse(req.body ?? {});
+      const targetEmail = parsed.success && parsed.data.email ? parsed.data.email : admin.email;
+      return sendTestNotification(targetEmail);
+    },
+  );
 
   app.post('/api/v1/admin/sync/catalog', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
@@ -471,25 +487,32 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       .send(buffer);
   });
 
-  app.post('/api/v1/admin/db/import', async (req, reply) => {
-    const admin = requireGlobalAdmin(req, reply);
-    if (!admin) return;
-    try {
-      const parsedBody = parseDatabaseBackupInput(req.body);
-      const result = await importDatabaseBackup(parsedBody, admin);
-      await recordAudit({
-        actor: admin,
-        action: 'db.imported',
-        targetType: 'database',
-        metadata: result,
-      });
-      return { ok: true, ...result };
-    } catch (err) {
-      return reply
-        .code(400)
-        .send({ error: err instanceof Error ? err.message : 'Database import failed' });
-    }
-  });
+  app.post(
+    '/api/v1/admin/db/import',
+    {
+      bodyLimit: 50 * 1024 * 1024,
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    },
+    async (req, reply) => {
+      const admin = requireGlobalAdmin(req, reply);
+      if (!admin) return;
+      try {
+        const parsedBody = await parseDatabaseBackupInput(req.body);
+        const result = await importDatabaseBackup(parsedBody, admin);
+        await recordAudit({
+          actor: admin,
+          action: 'db.imported',
+          targetType: 'database',
+          metadata: result,
+        });
+        return { ok: true, ...result };
+      } catch (err) {
+        return reply
+          .code(400)
+          .send({ error: err instanceof Error ? err.message : 'Database import failed' });
+      }
+    },
+  );
 
   app.get('/api/v1/admin/db/snapshots', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
