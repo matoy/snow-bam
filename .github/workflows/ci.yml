@@ -14,7 +14,7 @@ jobs:
     name: Typecheck, Lint & Format
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -51,7 +51,7 @@ jobs:
       BOOTSTRAP_ADMIN_PASSWORD: AdminPassword123!
       DEFAULT_CONNECTOR_MODE: mock
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -90,7 +90,7 @@ jobs:
       E2E_ADMIN_PASSWORD: AdminPassword123!
       PORT: '8080'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -124,7 +124,7 @@ jobs:
     name: Security Scans (Secrets, SCA, Container & SBOM)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
