@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import {
+  computeHealthRollup,
+  computeRedundancyGroupRollup,
+  matchesSupervisionFilters,
+  normalizeCentreonHostStatus,
+  normalizeCentreonServiceStatus,
+  rollupApplicationHealth,
+  worstStatus,
+} from './rollup.js';
+import type { RedundancyGroup, RollupComponentInput } from '../types/health.js';
+
+const POOL_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+function makeComp(overrides: Partial<RollupComponentInput>): RollupComponentInput {
+  return {
+    id: 'c1',
+    label: 'Component',
+    status: 'OK',
+    impact: 'critical',
+    inDowntime: false,
+    acknowledged: false,
+    redundancyGroupId: null,
+    isDataInterface: false,
+    ...overrides,
+  };
+}
+
+describe('Health roll-up engine', () => {
+  it('normalizes Centreon 26.10 host and service statuses', () => {
+    expect(normalizeCentreonHostStatus(0)).toBe('OK');
+    expect(normalizeCentreonHostStatus('UP')).toBe('OK');
+    expect(normalizeCentreonHostStatus(1)).toBe('CRITICAL');
+    expect(normalizeCentreonHostStatus('DOWN')).toBe('CRITICAL');
+    expect(normalizeCentreonHostStatus(2)).toBe('UNKNOWN');
+    expect(normalizeCentreonHostStatus('UNREACHABLE')).toBe('UNKNOWN');
+    expect(normalizeCentreonHostStatus(99)).toBe('UNMONITORED');
+
+    expect(normalizeCentreonServiceStatus(0)).toBe('OK');
+    expect(normalizeCentreonServiceStatus(1)).toBe('WARNING');
+    expect(normalizeCentreonServiceStatus(2)).toBe('CRITICAL');
+    expect(normalizeCentreonServiceStatus(3)).toBe('UNKNOWN');
+    expect(normalizeCentreonServiceStatus('UNKNOWN')).toBe('UNKNOWN');
+    expect(normalizeCentreonServiceStatus(42)).toBe('UNMONITORED');
+  });
+
+  it('models load-balanced frontends in HA redundancy group (1 down => WARNING degraded, 0 up => CRITICAL)', () => {
+    const group: RedundancyGroup = {
+      id: POOL_ID,
+      name: 'Web Frontends Pool',
+      minHealthy: 1,
+      color: '#3b82f6',
+    };
+
+    // Scenario 1: Load balancer OK, 2/2 frontends OK -> Environment OK
+    const healthy = computeHealthRollup(
+      [
+        makeComp({ id: 'lb', label: 'LB F5', status: 'OK' }),
+        makeComp({ id: 'fe1', label: 'FE-01', status: 'OK', redundancyGroupId: POOL_ID }),
+        makeComp({ id: 'fe2', label: 'FE-02', status: 'OK', redundancyGroupId: POOL_ID }),
+      ],
+      [group],
+    );
+    expect(healthy.status).toBe('OK');
+    expect(healthy.degraded).toBe(false);
+
+    // Scenario 2: Load balancer OK, FE-01 CRITICAL, FE-02 OK -> Degraded mode WARNING (NOT CRITICAL!)
+    const degraded = computeHealthRollup(
+      [
+        makeComp({ id: 'lb', label: 'LB F5', status: 'OK' }),
+        makeComp({ id: 'fe1', label: 'FE-01', status: 'CRITICAL', redundancyGroupId: POOL_ID }),
+        makeComp({ id: 'fe2', label: 'FE-02', status: 'OK', redundancyGroupId: POOL_ID }),
+      ],
+      [group],
+    );
+    expect(degraded.status).toBe('WARNING');
+    expect(degraded.degraded).toBe(true);
+    expect(degraded.groups[0]?.healthyCount).toBe(1);
+    expect(degraded.groups[0]?.downCount).toBe(1);
+    expect(degraded.groups[0]?.status).toBe('WARNING');
+
+    // Scenario 3: Both frontends down -> CRITICAL outage
+    const outage = computeHealthRollup(
+      [
+        makeComp({ id: 'lb', label: 'LB F5', status: 'OK' }),
+        makeComp({ id: 'fe1', label: 'FE-01', status: 'CRITICAL', redundancyGroupId: POOL_ID }),
+        makeComp({ id: 'fe2', label: 'FE-02', status: 'CRITICAL', redundancyGroupId: POOL_ID }),
+      ],
+      [group],
+    );
+    expect(outage.status).toBe('CRITICAL');
+    expect(outage.degraded).toBe(false);
+
+    // Scenario 4: Load balancer itself down (SPOF) -> CRITICAL even if frontends are OK
+    const lbDown = computeHealthRollup(
+      [
+        makeComp({ id: 'lb', label: 'LB F5', status: 'CRITICAL' }),
+        makeComp({ id: 'fe1', label: 'FE-01', status: 'OK', redundancyGroupId: POOL_ID }),
+        makeComp({ id: 'fe2', label: 'FE-02', status: 'OK', redundancyGroupId: POOL_ID }),
+      ],
+      [group],
+    );
+    expect(lbDown.status).toBe('CRITICAL');
+  });
+
+  it('respects higher minHealthy quorum', () => {
+    const group: RedundancyGroup = {
+      id: POOL_ID,
+      name: 'App Cluster',
+      minHealthy: 2,
+      color: '#3b82f6',
+    };
+    const r = computeRedundancyGroupRollup(group, [
+      makeComp({ id: '1', status: 'OK', redundancyGroupId: POOL_ID }),
+      makeComp({ id: '2', status: 'CRITICAL', redundancyGroupId: POOL_ID }),
+      makeComp({ id: '3', status: 'CRITICAL', redundancyGroupId: POOL_ID }),
+    ]);
+    expect(r.status).toBe('CRITICAL');
+    expect(r.healthyCount).toBe(1);
+  });
+
+  it('excludes informational components and data interfaces from roll-up', () => {
+    const result = computeHealthRollup([
+      makeComp({ id: 'app', status: 'OK', impact: 'critical' }),
+      makeComp({ id: 'info', status: 'CRITICAL', impact: 'informational' }),
+      makeComp({ id: 'di', status: 'CRITICAL', impact: 'critical', isDataInterface: true }),
+    ]);
+    expect(result.status).toBe('OK');
+    expect(result.counts.total).toBe(2);
+    expect(result.counts.informational).toBe(1);
+    expect(result.counts.ok).toBe(1);
+    expect(result.counts.critical).toBe(0);
+  });
+
+  it('supports downtimeSuppressesCritical option', () => {
+    const comps = [
+      makeComp({ id: 's1', status: 'CRITICAL', inDowntime: true, acknowledged: true }),
+      makeComp({ id: 's2', status: 'OK' }),
+    ];
+    expect(computeHealthRollup(comps, [], { downtimeSuppressesCritical: false }).status).toBe(
+      'CRITICAL',
+    );
+    expect(computeHealthRollup(comps, [], { downtimeSuppressesCritical: true }).status).toBe('OK');
+  });
+
+  it('rolls up application health and handles empty arrays', () => {
+    expect(worstStatus([])).toBe('UNMONITORED');
+    expect(rollupApplicationHealth(['OK', 'WARNING', 'OK'])).toBe('WARNING');
+    expect(rollupApplicationHealth(['OK', 'CRITICAL'])).toBe('CRITICAL');
+  });
+
+  it('evaluates all 9 combinations of 3-state Downtime and ACK supervision filters', () => {
+    const plain = { inDowntime: false, acknowledged: false };
+    const dtOnly = { inDowntime: true, acknowledged: false };
+    const ackOnly = { inDowntime: false, acknowledged: true };
+    const both = { inDowntime: true, acknowledged: true };
+
+    expect(matchesSupervisionFilters(plain, 'all', 'all')).toBe(true);
+    expect(matchesSupervisionFilters(dtOnly, 'all', 'all')).toBe(true);
+    expect(matchesSupervisionFilters(ackOnly, 'all', 'all')).toBe(true);
+    expect(matchesSupervisionFilters(both, 'all', 'all')).toBe(true);
+
+    expect(matchesSupervisionFilters(plain, 'only', 'all')).toBe(false);
+    expect(matchesSupervisionFilters(dtOnly, 'only', 'all')).toBe(true);
+    expect(matchesSupervisionFilters(ackOnly, 'only', 'all')).toBe(false);
+    expect(matchesSupervisionFilters(both, 'only', 'all')).toBe(true);
+
+    expect(matchesSupervisionFilters(plain, 'exclude', 'all')).toBe(true);
+    expect(matchesSupervisionFilters(dtOnly, 'exclude', 'all')).toBe(false);
+    expect(matchesSupervisionFilters(ackOnly, 'exclude', 'all')).toBe(true);
+    expect(matchesSupervisionFilters(both, 'exclude', 'all')).toBe(false);
+
+    expect(matchesSupervisionFilters(plain, 'all', 'only')).toBe(false);
+    expect(matchesSupervisionFilters(dtOnly, 'all', 'only')).toBe(false);
+    expect(matchesSupervisionFilters(ackOnly, 'all', 'only')).toBe(true);
+    expect(matchesSupervisionFilters(both, 'all', 'only')).toBe(true);
+
+    expect(matchesSupervisionFilters(plain, 'all', 'exclude')).toBe(true);
+    expect(matchesSupervisionFilters(dtOnly, 'all', 'exclude')).toBe(true);
+    expect(matchesSupervisionFilters(ackOnly, 'all', 'exclude')).toBe(false);
+    expect(matchesSupervisionFilters(both, 'all', 'exclude')).toBe(false);
+
+    expect(matchesSupervisionFilters(both, 'only', 'only')).toBe(true);
+    expect(matchesSupervisionFilters(dtOnly, 'only', 'only')).toBe(false);
+    expect(matchesSupervisionFilters(ackOnly, 'only', 'only')).toBe(false);
+
+    expect(matchesSupervisionFilters(dtOnly, 'only', 'exclude')).toBe(true);
+    expect(matchesSupervisionFilters(both, 'only', 'exclude')).toBe(false);
+
+    expect(matchesSupervisionFilters(ackOnly, 'exclude', 'only')).toBe(true);
+    expect(matchesSupervisionFilters(both, 'exclude', 'only')).toBe(false);
+
+    expect(matchesSupervisionFilters(plain, 'exclude', 'exclude')).toBe(true);
+    expect(matchesSupervisionFilters(dtOnly, 'exclude', 'exclude')).toBe(false);
+    expect(matchesSupervisionFilters(ackOnly, 'exclude', 'exclude')).toBe(false);
+    expect(matchesSupervisionFilters(both, 'exclude', 'exclude')).toBe(false);
+  });
+});

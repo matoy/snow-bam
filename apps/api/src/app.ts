@@ -1,0 +1,112 @@
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import helmet from '@fastify/helmet';
+import fastifyStatic from '@fastify/static';
+import { getEnv } from './config.js';
+import { checkDbHealth } from './db/client.js';
+import { getBuildInfo } from './services/version.service.js';
+import { loadSessionHook, verifyCsrfOrigin } from './security/auth.js';
+import { authRoutes } from './routes/auth.routes.js';
+import { adminRoutes } from './routes/admin.routes.js';
+import { governanceRoutes } from './routes/governance.routes.js';
+import { domainsRoutes } from './routes/domains.routes.js';
+import { applicationsRoutes } from './routes/applications.routes.js';
+import { diagramRoutes } from './routes/diagram.routes.js';
+import { downtimeRoutes } from './routes/downtime.routes.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export async function buildApp() {
+  const env = getEnv();
+  const app = Fastify({
+    logger: {
+      level: env.LOG_LEVEL,
+    },
+    trustProxy: true,
+    bodyLimit: 50 * 1024 * 1024,
+  });
+
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'"],
+        fontSrc: ["'self'", 'data:'],
+        frameAncestors: ["'none'"],
+      },
+    },
+  });
+
+  await app.register(cookie, {
+    secret: env.SESSION_SECRET,
+  });
+
+  // Allow uploading compressed gzip database backups directly as binary buffers
+  app.addContentTypeParser('application/gzip', { parseAs: 'buffer' }, (_req, body, done) => {
+    done(null, body);
+  });
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer' },
+    (_req, body, done) => {
+      done(null, body);
+    },
+  );
+
+  app.addHook('onRequest', async (req, reply) => {
+    if (!verifyCsrfOrigin(req, reply)) return;
+    await loadSessionHook(req);
+  });
+
+  // Container health probes
+  app.get('/healthz', async () => {
+    const info = getBuildInfo();
+    return {
+      status: 'ok',
+      service: 'snow-bam',
+      version: info.version,
+      gitSha: info.gitSha,
+      buildDate: info.buildDate,
+    };
+  });
+  app.get('/readyz', async (_req, reply) => {
+    const dbOk = await checkDbHealth();
+    if (!dbOk) {
+      return reply.code(503).send({ status: 'unavailable', database: 'down' });
+    }
+    return { status: 'ready', database: 'up' };
+  });
+
+  await app.register(authRoutes);
+  await app.register(adminRoutes);
+  await app.register(governanceRoutes);
+  await app.register(domainsRoutes);
+  await app.register(applicationsRoutes);
+  await app.register(diagramRoutes);
+  await app.register(downtimeRoutes);
+
+  // Serve built React SPA when present (production single-container mode)
+  const webDistDir = path.resolve(__dirname, '../../web/dist');
+  const shouldServeStatic = env.SERVE_STATIC !== 'false' && fs.existsSync(webDistDir);
+  if (shouldServeStatic) {
+    await app.register(fastifyStatic, {
+      root: webDistDir,
+      prefix: '/',
+      wildcard: false,
+    });
+    app.setNotFoundHandler(async (req, reply) => {
+      if (req.url.startsWith('/api/')) {
+        return reply.code(404).send({ error: 'API route not found' });
+      }
+      return reply.sendFile('index.html');
+    });
+  }
+
+  return app;
+}

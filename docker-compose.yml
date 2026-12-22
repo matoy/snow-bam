@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: snowbam
+      POSTGRES_USER: snowbam
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-snowbam_change_me}
+    volumes:
+      - snowbam_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U snowbam -d snowbam']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  snow-bam:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-}
+        APP_GIT_SHA: ${APP_GIT_SHA:-local}
+        APP_BUILD_DATE: ${APP_BUILD_DATE:-}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - '${APP_PORT:-8080}:8080'
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://snowbam:${POSTGRES_PASSWORD:-snowbam_change_me}@postgres:5432/snowbam}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY}
+      SESSION_SECRET: ${SESSION_SECRET}
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-ChangeMe123!}
+      DEFAULT_CONNECTOR_MODE: ${DEFAULT_CONNECTOR_MODE:-mock}
+      NODE_ENV: production
+      PORT: '8080'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/readyz']
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  snowbam_pgdata:

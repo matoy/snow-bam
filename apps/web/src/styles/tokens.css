@@ -1,0 +1,178 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/style.css';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light dark;
+  --bg-app: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --border-color: #e2e8f0;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: #eef2ff;
+  --status-ok: #059669;
+  --status-ok-bg: #ecfdf5;
+  --status-warning: #d97706;
+  --status-warning-bg: #fffbeb;
+  --status-critical: #dc2626;
+  --status-critical-bg: #fef2f2;
+  --status-unknown: #7c3aed;
+  --status-unknown-bg: #f5f3ff;
+  --status-unmonitored: #64748b;
+  --status-unmonitored-bg: #f1f5f9;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-app: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --border-color: #334155;
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent: #6366f1;
+  --accent-hover: #818cf8;
+  --accent-soft: rgba(99, 102, 241, 0.16);
+  --status-ok: #34d399;
+  --status-ok-bg: rgba(16, 185, 129, 0.15);
+  --status-warning: #fbbf24;
+  --status-warning-bg: rgba(245, 158, 11, 0.16);
+  --status-critical: #f87171;
+  --status-critical-bg: rgba(239, 68, 68, 0.18);
+  --status-unknown: #a78bfa;
+  --status-unknown-bg: rgba(139, 92, 246, 0.18);
+  --status-unmonitored: #94a3b8;
+  --status-unmonitored-bg: rgba(100, 116, 139, 0.2);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .surface-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 0.75rem;
+  }
+
+  .btn-primary {
+    background-color: var(--accent);
+    color: #ffffff;
+    font-weight: 500;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.9rem;
+    transition: background-color 0.15s ease;
+  }
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-secondary {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    font-weight: 500;
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.85rem;
+    transition: background-color 0.15s ease;
+  }
+  .btn-secondary:hover:not(:disabled) {
+    background-color: var(--bg-subtle);
+  }
+  .btn-secondary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .input-field {
+    background-color: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.875rem;
+  }
+  .input-field:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+}
+
+/* Native dialog styling for accessibility & modern top-layer backdrop */
+dialog.app-dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog.app-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog.app-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  border-radius: 0.875rem;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  max-width: 92vw;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+}
+
+/* React Flow theme integration */
+.dark .react-flow__background {
+  background-color: #0b1120;
+}
+.dark .react-flow__controls button {
+  background-color: #1e293b;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+.dark .react-flow__minimap {
+  background-color: #111827;
+}
+.react-flow__node-zoneNode {
+  z-index: -2 !important;
+  pointer-events: none !important;
+}
+.react-flow__node-zoneNode .zone-title-handle,
+.react-flow__node-zoneNode .react-flow__resize-control {
+  pointer-events: auto !important;
+}
+.react-flow__node-haPoolNode {
+  z-index: 0 !important;
+  pointer-events: none !important;
+}
+.react-flow__node-haPoolNode .ha-pool-interactive,
+.react-flow__node-haPoolNode .react-flow__handle,
+.react-flow__node-haPoolNode .react-flow__resize-control {
+  pointer-events: auto !important;
+}
+.react-flow__node-componentNode {
+  z-index: 10 !important;
+}
+.react-flow__node-noteNode {
+  z-index: 12 !important;
+}

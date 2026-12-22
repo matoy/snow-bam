@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+playwright-report
+test-results
+.git
+.env
+.env.local
+*.log
+e2e
+docs
+.github

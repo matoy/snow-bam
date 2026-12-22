@@ -1,0 +1,143 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'admin@example.com';
+const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'AdminPassword123!';
+
+async function loginAsAdmin(page: Page) {
+  await page.goto('/');
+  await page.getByLabel('Email').fill(ADMIN_EMAIL);
+  await page.getByLabel('Password').fill(ADMIN_PASSWORD);
+  await page.getByRole('button', { name: /Sign In/i }).click();
+  await expect(page.getByRole('heading', { name: /Business Applications/i })).toBeVisible();
+}
+
+test.describe('Snow-BAM End-to-End Workflows', () => {
+  test('Login, English default, Dark mode toggle, and 4-language switching', async ({ page }) => {
+    await loginAsAdmin(page);
+
+    // Toggle dark mode
+    await page.getByRole('button', { name: /Toggle Dark Mode/i }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.getByRole('button', { name: /Toggle Dark Mode/i }).click();
+
+    // Switch language EN -> FR -> ES -> DE -> EN (aria-label translates with active language)
+    const langSelect = page.locator('header select');
+    await langSelect.selectOption('fr');
+    await expect(page.getByRole('heading', { name: /Applications métier/i })).toBeVisible();
+    await langSelect.selectOption('es');
+    await expect(page.getByRole('heading', { name: /Aplicaciones de negocio/i })).toBeVisible();
+    await langSelect.selectOption('de');
+    await expect(page.getByRole('heading', { name: /Geschäftsanwendungen/i })).toBeVisible();
+    await langSelect.selectOption('en');
+    await expect(page.getByRole('heading', { name: /Business Applications/i })).toBeVisible();
+  });
+
+  test('Catalog ServiceNow filters (u_it_domain, u_business_criticality) & Data Interfaces hidden by default', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+
+    // Multi-select Domain & Criticality filters
+    await page.getByRole('button', { name: /Domain/i }).click();
+    await page.getByRole('listbox').getByLabel('Digital').check();
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: /Criticality/i }).click();
+    await page.getByRole('listbox').getByLabel('1 - Critical').check();
+    await page.keyboard.press('Escape');
+
+    await expect(
+      page.getByRole('link', { name: 'E-Commerce Storefront', exact: true }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Finance Reporting Portal' })).not.toBeVisible();
+
+    // Drill down to Business Application detail (Level 2)
+    await page.getByRole('link', { name: 'E-Commerce Storefront', exact: true }).click();
+    await expect(
+      page.getByRole('heading', { name: 'E-Commerce Storefront', exact: true }),
+    ).toBeVisible();
+
+    // Data Interfaces MUST be hidden by default
+    await expect(page.getByText('IF-ECOM-PAY-AUTH')).not.toBeVisible();
+    await page.getByRole('button', { name: /Show Data Interfaces/i }).click();
+    await expect(page.getByText('IF-ECOM-PAY-AUTH')).toBeVisible();
+
+    // External ServiceNow link opens in new tab
+    const snowLink = page.getByRole('link', { name: /Open in ServiceNow/i }).first();
+    await expect(snowLink).toHaveAttribute('target', '_blank');
+    await expect(snowLink).toHaveAttribute('rel', /noopener/);
+  });
+
+  test('Level 3 Canvas: HA Degraded mode, Add External, Note, Zone, Live Refresh & Persist', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: 'E-Commerce Storefront', exact: true }).click();
+    // Open Production environment specifically (contains the HA Redundancy Pool)
+    await page
+      .locator('.surface-card')
+      .filter({ has: page.getByRole('heading', { name: 'E-Commerce Storefront - Production' }) })
+      .getByRole('link', { name: /Open Architecture Diagram/i })
+      .click();
+
+    // HA pool displays Degraded (WARNING) instead of CRITICAL when 1/2 frontends are down
+    await expect(page.getByText(/Web Frontends Pool \(HA\)/i).first()).toBeVisible();
+    await expect(page.getByText(/Degraded \(HA\)/i).first()).toBeVisible();
+
+    // Refresh Centreon live
+    await page.getByRole('button', { name: /Refresh Centreon Live/i }).click();
+    await expect(page.getByText(/Centreon statuses refreshed live/i)).toBeVisible();
+
+    // Add External component
+    await page.getByRole('button', { name: /Add External/i }).click();
+    await page.getByPlaceholder(/Payment SaaS/i).fill('External Fraud API');
+    await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
+    await expect(page.getByText('External Fraud API')).toBeVisible();
+
+    // Add Sticky Note & Zone & Save
+    await page.getByRole('button', { name: /Add Note/i }).click();
+    await page.getByRole('button', { name: /Add Zone/i }).click();
+    await page.getByRole('button', { name: /Save Changes/i }).click();
+    await expect(page.getByText(/Diagram saved/i)).toBeVisible();
+
+    // Reload and verify persistence in PostgreSQL
+    await page.reload();
+    await expect(page.getByText('External Fraud API')).toBeVisible();
+  });
+
+  test('Schedule Downtime via approved CHG and verify history & notification bell', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: /Schedule Downtime/i }).click();
+    await page.getByLabel(/Target Environment/i).selectOption({ index: 1 });
+    await page.getByLabel(/CHG Number/i).fill('CHG0012345');
+    await page.getByRole('button', { name: /Validate CHG/i }).click();
+    await expect(page.getByText(/CHG0012345 — Approved/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /Apply Downtime/i }).click();
+    await expect(page.getByText(/Downtime applied in Centreon/i)).toBeVisible();
+  });
+
+  test('Online Help Center & Contextual Help Drawer', async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('button', { name: /Page Help/i }).click();
+    await expect(page.getByRole('complementary', { name: /Page Help/i })).toBeVisible();
+
+    await page.getByRole('link', { name: 'Online Help Center' }).click();
+    await expect(page.getByRole('heading', { name: /Online Help Center/i })).toBeVisible();
+    await expect(page.getByText(/HA Pools/i).first()).toBeVisible();
+  });
+
+  test('Governance email pre-provisioning & Admin masked secrets', async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: /Governance/i }).click();
+    await expect(page.getByRole('heading', { name: /Governance & RBAC/i })).toBeVisible();
+
+    // Admin Settings masked secrets & Notification policy toggles
+    await page.getByRole('link', { name: /Admin Settings/i }).click();
+    await page.getByRole('button', { name: /Notifications & CHG/i }).click();
+    await expect(page.getByText(/Enable Change\/Downtime Notifications/i)).toBeVisible();
+    await expect(page.getByText(/Team Editors/i)).toBeVisible();
+  });
+});

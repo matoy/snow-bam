@@ -1,0 +1,41 @@
+{
+  "name": "snow-bam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ServiceNow CMDB & Centreon 26.10 Business Application Modeling and Health Platform",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run build --workspace=@snow-bam/shared && concurrently -k \"npm run dev --workspace=@snow-bam/api\" \"npm run dev --workspace=@snow-bam/web\"",
+    "build": "npm run build --workspace=@snow-bam/shared && npm run build --workspace=@snow-bam/api && npm run build --workspace=@snow-bam/web",
+    "typecheck": "npm run typecheck --workspace=@snow-bam/shared && npm run typecheck --workspace=@snow-bam/api && npm run typecheck --workspace=@snow-bam/web",
+    "lint": "eslint .",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
+    "test": "npm run build --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/api",
+    "test:coverage": "npm run build --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/api",
+    "test:e2e": "playwright test",
+    "db:migrate": "npm run db:migrate --workspace=@snow-bam/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "@playwright/test": "^1.52.0",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.25.0",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^16.0.0",
+    "prettier": "^3.5.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0",
+    "vitest": "^3.1.2"
+  }
+}
