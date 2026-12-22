@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM node:24-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY packages/shared/package.json ./packages/shared/
@@ -8,7 +8,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 RUN npm ci
 
-FROM node:24-alpine AS build
+FROM node:26-alpine AS build
 ARG APP_VERSION=""
 ARG APP_GIT_SHA="local"
 ARG APP_BUILD_DATE=""
@@ -18,7 +18,7 @@ COPY . .
 RUN npm run build
 RUN node -e 'const fs=require("fs");const d=process.env.APP_BUILD_DATE?new Date(process.env.APP_BUILD_DATE):new Date();const p=n=>String(n).padStart(2,"0");const calver=`${d.getUTCFullYear()}.${p(d.getUTCMonth()+1)}.${p(d.getUTCDate())}.${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;const info={version:(process.env.APP_VERSION||"").trim()||calver,gitSha:(process.env.APP_GIT_SHA||"").trim()||"local",buildDate:d.toISOString()};fs.writeFileSync("/app/build-info.json",JSON.stringify(info,null,2)+"\n");'
 
-FROM node:24-alpine AS prod-deps
+FROM node:26-alpine AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json* ./
 COPY packages/shared/package.json ./packages/shared/
@@ -26,7 +26,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 RUN npm ci --omit=dev && npm cache clean --force
 
-FROM node:24-alpine AS runtime
+FROM node:26-alpine AS runtime
 ARG APP_VERSION=""
 ARG APP_GIT_SHA="local"
 ARG APP_BUILD_DATE=""
