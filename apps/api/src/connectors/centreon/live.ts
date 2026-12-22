@@ -1,10 +1,4 @@
-import {
-  LEGACY_CENTREON_DEEP_LINK_TEMPLATE,
-  normalizeCentreonHostStatus,
-  normalizeCentreonServiceStatus,
-  type CentreonConfig,
-  type CentreonServiceCheck,
-} from '@snow-bam/shared';
+import type { CentreonConfig } from '@snow-bam/shared';
 import { sanitizeExternalUrl, stripTrailingSlash } from '../../security/url.js';
 import { formatHttpError, requestWithTls } from '../../security/http-client.js';
 import type {
@@ -13,254 +7,31 @@ import type {
   CentreonFetchProgress,
   CentreonHostSnapshot,
 } from './types.js';
+import {
+  filterResourcesByHostIds,
+  mapCentreonResourcesToSnapshots,
+  type CentreonResourceDto,
+} from './mapper.js';
+import {
+  buildCentreonApiBase,
+  buildCentreonDeepLink,
+  LEGACY_CENTREON_DEEP_LINK_TEMPLATE,
+  type CentreonDeepLinkTarget,
+} from './urls.js';
+
+export {
+  buildCentreonApiBase,
+  buildCentreonDeepLink,
+  filterResourcesByHostIds,
+  LEGACY_CENTREON_DEEP_LINK_TEMPLATE,
+  mapCentreonResourcesToSnapshots,
+  type CentreonDeepLinkTarget,
+  type CentreonResourceDto,
+};
 
 interface CentreonCredentials {
   password: string | null;
   apiToken: string | null;
-}
-
-export interface CentreonResourceDto {
-  id: number;
-  type: 'host' | 'service' | 'metaservice';
-  name: string;
-  alias?: string;
-  fqdn?: string;
-  information?: string;
-  status?: { code?: number; name?: string };
-  is_in_downtime?: boolean;
-  is_acknowledged?: boolean;
-  in_downtime?: boolean;
-  acknowledged?: boolean;
-  last_check?: string;
-  parent?: {
-    id: number;
-    name?: string;
-    alias?: string;
-    fqdn?: string;
-    status?: { code?: number; name?: string };
-  };
-}
-
-/**
- * Filters a Centreon `/monitoring/resources` response down to the exact requested host IDs
- * and their child services, dropping stray services whose own service ID collides with a host ID.
- */
-export function filterResourcesByHostIds(
-  resources: CentreonResourceDto[],
-  hostIds: Set<number>,
-): CentreonResourceDto[] {
-  return resources.filter(
-    (r) =>
-      (r.type === 'host' && hostIds.has(r.id)) ||
-      (r.type === 'service' && r.parent?.id != null && hostIds.has(r.parent.id)),
-  );
-}
-
-/**
- * Maps Centreon `/monitoring/resources` DTOs into host snapshots with deduplicated services
- * and backfilled host metadata when a service row arrives before its parent host row.
- */
-export function mapCentreonResourcesToSnapshots(
-  resources: CentreonResourceDto[],
-  config: Pick<CentreonConfig, 'baseUrl' | 'apiVersion' | 'deepLinkTemplate'>,
-): CentreonHostSnapshot[] {
-  const hostMap = new Map<number, CentreonHostSnapshot>();
-  const servicesByHost = new Map<number, Map<number, CentreonServiceCheck>>();
-
-  for (const r of resources) {
-    if (r.type === 'host') {
-      const existing = hostMap.get(r.id);
-      const snap: CentreonHostSnapshot = existing ?? {
-        hostId: r.id,
-        hostName: r.name,
-        hostAlias: r.alias ?? null,
-        hostAddress: r.fqdn ?? null,
-        hostStatus: normalizeCentreonHostStatus(r.status?.name ?? r.status?.code ?? -1),
-        inDowntime: Boolean(r.is_in_downtime ?? r.in_downtime),
-        acknowledged: Boolean(r.is_acknowledged ?? r.acknowledged),
-        output: r.information ?? '',
-        services: [],
-        deepLink: buildCentreonDeepLink(config, { hostName: r.name, hostId: r.id }),
-      };
-      if (r.name) snap.hostName = r.name;
-      if (r.alias != null) snap.hostAlias = r.alias;
-      if (r.fqdn != null) snap.hostAddress = r.fqdn;
-      snap.hostStatus = normalizeCentreonHostStatus(r.status?.name ?? r.status?.code ?? -1);
-      snap.inDowntime = Boolean(r.is_in_downtime ?? r.in_downtime);
-      snap.acknowledged = Boolean(r.is_acknowledged ?? r.acknowledged);
-      snap.output = r.information ?? snap.output;
-      snap.deepLink = buildCentreonDeepLink(config, { hostName: snap.hostName, hostId: r.id });
-      hostMap.set(r.id, snap);
-    } else if (r.type === 'service' && r.parent?.id) {
-      const parentId = r.parent.id;
-      const parentName = r.parent.name ?? String(parentId);
-      let host = hostMap.get(parentId);
-      if (!host) {
-        host = {
-          hostId: parentId,
-          hostName: parentName,
-          hostAlias: r.parent.alias ?? null,
-          hostAddress: r.parent.fqdn ?? null,
-          hostStatus: normalizeCentreonHostStatus(
-            r.parent.status?.name ?? r.parent.status?.code ?? -1,
-          ),
-          inDowntime: false,
-          acknowledged: false,
-          output: '',
-          services: [],
-          deepLink: buildCentreonDeepLink(config, {
-            hostName: parentName,
-            hostId: parentId,
-          }),
-        };
-        hostMap.set(parentId, host);
-      }
-      const serviceCheck: CentreonServiceCheck = {
-        serviceId: r.id,
-        hostId: parentId,
-        hostName: host.hostName,
-        name: r.name,
-        status: normalizeCentreonServiceStatus(r.status?.name ?? r.status?.code ?? -1),
-        output: r.information ?? '',
-        inDowntime: Boolean(r.is_in_downtime ?? r.in_downtime),
-        acknowledged: Boolean(r.is_acknowledged ?? r.acknowledged),
-        lastCheck: r.last_check ?? null,
-        deepLink: buildCentreonDeepLink(config, {
-          hostName: host.hostName,
-          hostId: parentId,
-          serviceId: r.id,
-          serviceName: r.name,
-        }),
-      };
-      let hostServices = servicesByHost.get(parentId);
-      if (!hostServices) {
-        hostServices = new Map<number, CentreonServiceCheck>();
-        servicesByHost.set(parentId, hostServices);
-      }
-      hostServices.set(r.id, serviceCheck);
-    }
-  }
-
-  for (const [hostId, host] of hostMap) {
-    const svcMap = servicesByHost.get(hostId);
-    if (svcMap) {
-      host.services = Array.from(svcMap.values());
-    }
-  }
-
-  return Array.from(hostMap.values());
-}
-
-/**
- * Builds the Centreon REST API v2 base URL with a configurable version segment
- * (e.g. `latest`, `v26.10`, `v27.04`, or `api/v26.10`).
- */
-export function buildCentreonApiBase(baseUrl: string, apiVersion = 'latest'): string {
-  const cleanedBase = stripTrailingSlash(baseUrl.trim());
-  const cleanedVersion = apiVersion.trim().replace(/^\/+|\/+$/g, '') || 'latest';
-  if (/\.\.|\s|[?#\\]/.test(cleanedVersion)) {
-    throw new Error(`Invalid Centreon API version segment: "${apiVersion}"`);
-  }
-  const versionPath = cleanedVersion.startsWith('api/')
-    ? `/${cleanedVersion}`
-    : `/api/${cleanedVersion}`;
-  if (cleanedBase.endsWith('/centreon')) {
-    return `${cleanedBase}${versionPath}`;
-  }
-  return `${cleanedBase}/centreon${versionPath}`;
-}
-
-export interface CentreonDeepLinkTarget {
-  hostName: string;
-  hostId?: number | null;
-  serviceId?: number | null;
-  serviceName?: string | null;
-}
-
-/**
- * Builds a Centreon 26.10 Resources Status deep-link that explicitly overrides any
- * browser-cached filter using the full `{ id, name, criterias }` structure and, when IDs
- * are known, opens the right-hand host Services/Alerts (or service Details) drawer directly.
- */
-export function buildCentreonDeepLink(
-  config: Pick<CentreonConfig, 'baseUrl' | 'apiVersion' | 'deepLinkTemplate'>,
-  target: CentreonDeepLinkTarget,
-): string | null {
-  const sanitized = sanitizeExternalUrl(config.baseUrl);
-  if (!sanitized) return null;
-  const cleanedBase = stripTrailingSlash(sanitized);
-  const hasCentreonSuffix = cleanedBase.endsWith('/centreon');
-  const originBase = hasCentreonSuffix ? cleanedBase.slice(0, -'/centreon'.length) : cleanedBase;
-  const webBase = hasCentreonSuffix ? cleanedBase : `${cleanedBase}/centreon`;
-
-  const rawTpl = (config.deepLinkTemplate ?? '').trim();
-  if (rawTpl && rawTpl !== LEGACY_CENTREON_DEEP_LINK_TEMPLATE) {
-    const baseReplacement = rawTpl.includes('{baseUrl}/centreon') ? originBase : webBase;
-    return rawTpl
-      .replaceAll('{baseUrl}', baseReplacement)
-      .replaceAll('{hostName}', encodeURIComponent(target.hostName))
-      .replaceAll(
-        '{hostId}',
-        target.hostId != null ? encodeURIComponent(String(target.hostId)) : '',
-      )
-      .replaceAll(
-        '{serviceId}',
-        target.serviceId != null ? encodeURIComponent(String(target.serviceId)) : '',
-      )
-      .replaceAll(
-        '{serviceName}',
-        target.serviceName ? encodeURIComponent(target.serviceName) : '',
-      );
-  }
-
-  const filterObj = {
-    id: '',
-    name: '',
-    criterias: [
-      { name: 'search', value: `h.name:${target.hostName}` },
-      { name: 'resource_types', value: [] as string[] },
-      { name: 'states', value: [] as string[] },
-      { name: 'statuses', value: [] as string[] },
-    ],
-  };
-
-  let detailsParam = '';
-  if (target.hostId != null && Number.isFinite(target.hostId)) {
-    const apiBaseFull = buildCentreonApiBase(originBase, config.apiVersion || 'latest');
-    let apiPath = '/centreon/api/latest';
-    try {
-      apiPath = new URL(apiBaseFull).pathname;
-    } catch {
-      // Keep default path
-    }
-
-    const detailsObj =
-      target.serviceId != null && Number.isFinite(target.serviceId)
-        ? {
-            id: target.serviceId,
-            parentId: target.hostId,
-            parentType: 'host',
-            type: 'service',
-            resourcesDetailsEndpoint: `${apiPath}/monitoring/resources/hosts/${target.hostId}/services/${target.serviceId}`,
-            selectedTimePeriodId: 'last_24_hours',
-            tab: 'details',
-            tabParameters: {},
-            uuid: `h${target.hostId}-s${target.serviceId}`,
-          }
-        : {
-            id: target.hostId,
-            type: 'host',
-            resourcesDetailsEndpoint: `${apiPath}/monitoring/resources/hosts/${target.hostId}`,
-            selectedTimePeriodId: 'last_24_hours',
-            tab: 'services',
-            tabParameters: {},
-            uuid: `h${target.hostId}`,
-          };
-
-    detailsParam = `&details=${encodeURIComponent(JSON.stringify(detailsObj))}`;
-  }
-
-  return `${webBase}/monitoring/resources?filter=${encodeURIComponent(JSON.stringify(filterObj))}${detailsParam}`;
 }
 
 /**
@@ -293,9 +64,7 @@ export class LiveCentreonConnector implements CentreonConnector {
       return this.credentials.apiToken;
     }
 
-    if (this.cachedToken && !forceRefresh) {
-      return this.cachedToken;
-    }
+    if (this.cachedToken && !forceRefresh) return this.cachedToken;
 
     const resp = await requestWithTls(`${this.apiBase()}/login`, {
       method: 'POST',
@@ -312,9 +81,7 @@ export class LiveCentreonConnector implements CentreonConnector {
       verifyTls: this.config.verifyTls,
       customCaCertPem: this.config.customCaCertPem,
     });
-    if (!resp.ok) {
-      throw new Error(`Centreon login failed: HTTP ${resp.status}`);
-    }
+    if (!resp.ok) throw new Error(`Centreon login failed: HTTP ${resp.status}`);
     const json = await resp.json<{ security?: { token?: string } }>();
     const token = json.security?.token;
     if (!token) throw new Error('Centreon login response missing token');
@@ -368,28 +135,15 @@ export class LiveCentreonConnector implements CentreonConnector {
           const exact = await this.request<{ meta?: { total?: number } }>(
             '/monitoring/hosts?limit=1',
           );
-          if (typeof exact.meta?.total === 'number') {
-            hostCount = exact.meta.total;
-          }
+          if (typeof exact.meta?.total === 'number') hostCount = exact.meta.total;
         } catch {
           // Keep approximate count if /monitoring/hosts is restricted by ACLs
         }
       }
-      return {
-        ok: true,
-        message: 'Connected to Centreon 26.10 REST API v2',
-        hostCount,
-      };
+      return { ok: true, message: 'Connected to Centreon 26.10 REST API v2', hostCount };
     } catch (err) {
-      return {
-        ok: false,
-        message: formatHttpError(err) || 'Centreon connection failed',
-      };
+      return { ok: false, message: formatHttpError(err) || 'Centreon connection failed' };
     }
-  }
-
-  private mapResourcesToSnapshots(resources: CentreonResourceDto[]): CentreonHostSnapshot[] {
-    return mapCentreonResourcesToSnapshots(resources, this.config);
   }
 
   private async fetchResourcesPaged(
@@ -420,7 +174,19 @@ export class LiveCentreonConnector implements CentreonConnector {
         meta?: { total?: number; limit?: number; page?: number; is_approximate?: boolean };
       }>(`/monitoring/resources?${baseQuery}&limit=${pageSize}&page=${page}`);
 
-    // Fetch page 1 first to inspect limit, total, and is_approximate before launching waves
+    const computeTotalPages = (
+      page: number,
+      rowCount: number,
+      effLimit: number,
+      metaTotal: number | undefined,
+      isApprox: boolean,
+    ) =>
+      !isApprox && typeof metaTotal === 'number' && metaTotal > 0
+        ? Math.max(1, Math.ceil(metaTotal / effLimit))
+        : rowCount < effLimit
+          ? page
+          : page + 1;
+
     const firstRes = await fetchOnePage(1);
     const firstRows = firstRes.result ?? [];
     recordRows(firstRows);
@@ -428,23 +194,16 @@ export class LiveCentreonConnector implements CentreonConnector {
     let effectiveLimit = firstRes.meta?.limit ?? pageSize;
     let total = firstRes.meta?.total;
     let isApproximate = Boolean(firstRes.meta?.is_approximate);
-    let totalPages =
-      !isApproximate && typeof total === 'number' && total > 0
-        ? Math.max(1, Math.ceil(total / effectiveLimit))
-        : firstRows.length < effectiveLimit
-          ? 1
-          : 2;
+    let totalPages = computeTotalPages(1, firstRows.length, effectiveLimit, total, isApproximate);
 
-    if (onProgress) {
-      await onProgress({
-        page: 1,
-        totalPages,
-        resourcesFetched: all.length,
-        hostsCount: hostIds.size,
-        servicesCount,
-        isApproximate,
-      });
-    }
+    await onProgress?.({
+      page: 1,
+      totalPages,
+      resourcesFetched: all.length,
+      hostsCount: hostIds.size,
+      servicesCount,
+      isApproximate,
+    });
 
     if (
       firstRows.length === 0 ||
@@ -455,39 +214,6 @@ export class LiveCentreonConnector implements CentreonConnector {
     }
 
     const waveSize = Math.max(1, Math.floor(concurrency));
-    if (waveSize <= 1) {
-      for (let page = 2; page <= maxPages; page += 1) {
-        const res = await fetchOnePage(page);
-        const rows = res.result ?? [];
-        recordRows(rows);
-
-        effectiveLimit = res.meta?.limit ?? pageSize;
-        total = res.meta?.total;
-        isApproximate = Boolean(res.meta?.is_approximate);
-        totalPages =
-          !isApproximate && typeof total === 'number' && total > 0
-            ? Math.max(1, Math.ceil(total / effectiveLimit))
-            : rows.length < effectiveLimit
-              ? page
-              : page + 1;
-
-        if (onProgress) {
-          await onProgress({
-            page,
-            totalPages,
-            resourcesFetched: all.length,
-            hostsCount: hostIds.size,
-            servicesCount,
-            isApproximate,
-          });
-        }
-
-        if (rows.length === 0 || rows.length < effectiveLimit) break;
-        if (!isApproximate && typeof total === 'number' && page >= totalPages) break;
-      }
-      return all;
-    }
-
     for (let nextPage = 2; nextPage <= maxPages;) {
       const waveEnd =
         !isApproximate && typeof total === 'number'
@@ -512,12 +238,7 @@ export class LiveCentreonConnector implements CentreonConnector {
         effectiveLimit = res.meta?.limit ?? pageSize;
         total = res.meta?.total;
         isApproximate = Boolean(res.meta?.is_approximate);
-        totalPages =
-          !isApproximate && typeof total === 'number' && total > 0
-            ? Math.max(1, Math.ceil(total / effectiveLimit))
-            : rows.length < effectiveLimit
-              ? page
-              : page + 1;
+        totalPages = computeTotalPages(page, rows.length, effectiveLimit, total, isApproximate);
 
         if (
           rows.length === 0 ||
@@ -529,16 +250,14 @@ export class LiveCentreonConnector implements CentreonConnector {
         }
       }
 
-      if (onProgress) {
-        await onProgress({
-          page: lastProcessedPage,
-          totalPages,
-          resourcesFetched: all.length,
-          hostsCount: hostIds.size,
-          servicesCount,
-          isApproximate,
-        });
-      }
+      await onProgress?.({
+        page: lastProcessedPage,
+        totalPages,
+        resourcesFetched: all.length,
+        hostsCount: hostIds.size,
+        servicesCount,
+        isApproximate,
+      });
 
       if (done) break;
       nextPage = waveEnd + 1;
@@ -558,7 +277,7 @@ export class LiveCentreonConnector implements CentreonConnector {
       onProgress,
       concurrency,
     );
-    return this.mapResourcesToSnapshots(resources);
+    return mapCentreonResourcesToSnapshots(resources, this.config);
   }
 
   async fetchHostsByIds(hostIds: number[]): Promise<CentreonHostSnapshot[]> {
@@ -570,16 +289,12 @@ export class LiveCentreonConnector implements CentreonConnector {
       const chunk = unique.slice(i, i + 40);
       const chunkSet = new Set(chunk);
       const search = encodeURIComponent(
-        JSON.stringify({
-          $or: [{ parent_id: { $in: chunk } }, { id: { $in: chunk } }],
-        }),
+        JSON.stringify({ $or: [{ parent_id: { $in: chunk } }, { id: { $in: chunk } }] }),
       );
       const rows = await this.fetchResourcesPaged(`types=${types}&search=${search}`, 500);
-      for (const r of filterResourcesByHostIds(rows, chunkSet)) {
-        allResources.push(r);
-      }
+      for (const r of filterResourcesByHostIds(rows, chunkSet)) allResources.push(r);
     }
-    return this.mapResourcesToSnapshots(allResources);
+    return mapCentreonResourcesToSnapshots(allResources, this.config);
   }
 
   async searchHosts(query: string, limit = 25): Promise<CentreonHostSnapshot[]> {
@@ -594,19 +309,15 @@ export class LiveCentreonConnector implements CentreonConnector {
     const res = await this.request<{ result?: CentreonResourceDto[] }>(
       `/monitoring/resources?types=${types}&limit=${pageLimit}${search}`,
     );
-    return this.mapResourcesToSnapshots(res.result ?? []).slice(0, limit);
+    return mapCentreonResourcesToSnapshots(res.result ?? [], this.config).slice(0, limit);
   }
 
-  /**
-   * Uses Centreon 26.10 bulk downtime endpoint: POST /api/latest/monitoring/resources/downtime
-   */
   async scheduleDowntime(
     payload: CentreonDowntimePayload,
   ): Promise<{ ok: boolean; appliedCount: number }> {
     const startMs = new Date(payload.startTime).getTime();
     const endMs = new Date(payload.endTime).getTime();
     const durationSec = Math.max(60, Math.round((endMs - startMs) / 1000));
-
     const hostTargets = payload.resources.filter((r) => r.type === 'host');
     const serviceTargets = payload.resources.filter((r) => r.type === 'service');
     let appliedCount = 0;
