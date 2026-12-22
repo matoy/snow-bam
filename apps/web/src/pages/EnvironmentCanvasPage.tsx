@@ -7,6 +7,7 @@ import {
   Controls,
   Handle,
   MiniMap,
+  NodeChangeset,
   NodeResizer,
   Position,
   ReactFlow,
@@ -705,16 +706,18 @@ export function EnvironmentCanvasPage() {
   const handleNodesChange = useCallback(
     (changes: Parameters<typeof onNodesChange>[0]) => {
       const zoneIds = new Set(rfNodes.filter((n) => n.type === 'zoneNode').map((n) => n.id));
-      const filtered = changes.filter((c) => {
-        if (c.type === 'select' && c.selected && zoneIds.has(c.id)) {
-          if (zoneTitleClickIdRef.current === c.id) {
-            zoneTitleClickIdRef.current = null;
-            return true;
+      const filtered = new NodeChangeset(
+        changes.toArray().filter((c) => {
+          if (c.type === 'select' && c.selected && zoneIds.has(c.id)) {
+            if (zoneTitleClickIdRef.current === c.id) {
+              zoneTitleClickIdRef.current = null;
+              return true;
+            }
+            return false;
           }
-          return false;
-        }
-        return true;
-      });
+          return true;
+        }),
+      );
       onNodesChange(filtered);
     },
     [onNodesChange, rfNodes],

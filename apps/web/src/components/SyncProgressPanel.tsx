@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, CheckCircle2, Loader2, XCircle } from 'lucide-react';
@@ -91,6 +91,15 @@ export function SyncProgressPanel({
     }
   }, [run, onCompleted, queryClient]);
 
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const isRunActive = run?.status === 'running';
+
+  useEffect(() => {
+    if (!isRunActive) return;
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isRunActive]);
+
   if (!run) return null;
   if (!showWhenIdle && run.status !== 'running' && !activeRunId) return null;
 
@@ -110,7 +119,7 @@ export function SyncProgressPanel({
     details.durationMs ??
     (run.finishedAt
       ? new Date(run.finishedAt).getTime() - new Date(run.startedAt).getTime()
-      : Math.max(0, Date.now() - new Date(run.startedAt).getTime()));
+      : Math.max(0, nowMs - new Date(run.startedAt).getTime()));
   const durationLabel =
     durationMs >= 1000 ? `${(durationMs / 1000).toFixed(1)}s` : `${Math.round(durationMs)}ms`;
 

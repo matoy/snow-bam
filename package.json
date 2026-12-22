@@ -17,7 +17,7 @@
     "dev": "npm run build --workspace=@snow-bam/shared && concurrently -k \"npm run dev --workspace=@snow-bam/api\" \"npm run dev --workspace=@snow-bam/web\"",
     "build": "npm run build --workspace=@snow-bam/shared && npm run build --workspace=@snow-bam/api && npm run build --workspace=@snow-bam/web",
     "typecheck": "npm run typecheck --workspace=@snow-bam/shared && npm run typecheck --workspace=@snow-bam/api && npm run typecheck --workspace=@snow-bam/web",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
     "test": "npm run build --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/api",
@@ -35,7 +35,7 @@
     "globals": "^17.15.0",
     "prettier": "^3.5.3",
     "typescript": "^5.8.3",
-    "typescript-eslint": "^8.31.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }

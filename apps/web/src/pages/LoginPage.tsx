@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, Moon, Sun, Globe } from 'lucide-react';
 import type { AuthUser, SupportedLocale } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
-import { useTheme } from '../lib/theme';
+import { useTheme } from '../lib/theme-context';
 import { changeAppLanguage } from '../i18n';
 
 interface LoginPageProps {

@@ -173,7 +173,7 @@ function buildComponentHealth(
   }
 
   let matched: CacheRow | null = null;
-  let matchedBy: ComponentHealth['matchedBy'] = 'none';
+  let matchedBy: ComponentHealth['matchedBy'];
 
   if ((binding.mode === 'host' || binding.mode === 'services') && binding.hostId) {
     matched = cacheIndex.byHostId.get(binding.hostId) ?? null;

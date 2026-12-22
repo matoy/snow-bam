@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Palette, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
 import {
@@ -8,7 +8,7 @@ import {
   type UiBrandingPresetOption,
 } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
-import { useTheme } from '../lib/theme';
+import { useTheme } from '../lib/theme-context';
 
 interface Props {
   initialConfig: UiBrandingConfig;
@@ -20,11 +20,13 @@ export function AppearanceSettingsTab({ initialConfig, onSaved, onMessage }: Pro
   const { t } = useTranslation();
   const { applyBranding, theme } = useTheme();
   const [draft, setDraft] = useState<UiBrandingConfig>(initialConfig);
+  const [prevInitial, setPrevInitial] = useState<UiBrandingConfig>(initialConfig);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
+  if (initialConfig !== prevInitial) {
+    setPrevInitial(initialConfig);
     setDraft(initialConfig);
-  }, [initialConfig]);
+  }
 
   const applyDraft = (next: UiBrandingConfig) => {
     setDraft(next);

@@ -1,27 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { UiBrandingConfigSchema, type UiBrandingConfig } from '@snow-bam/shared';
-
-type Theme = 'light' | 'dark';
-
-const DEFAULT_BRANDING: UiBrandingConfig = UiBrandingConfigSchema.parse({});
-
-interface ThemeContextValue {
-  theme: Theme;
-  setTheme: (next: Theme) => void;
-  toggleTheme: () => void;
-  branding: UiBrandingConfig;
-  applyBranding: (next: UiBrandingConfig) => void;
-  refreshBranding: () => Promise<void>;
-}
-
-const ThemeContext = createContext<ThemeContextValue>({
-  theme: 'light',
-  setTheme: () => {},
-  toggleTheme: () => {},
-  branding: DEFAULT_BRANDING,
-  applyBranding: () => {},
-  refreshBranding: async () => {},
-});
+import { DEFAULT_BRANDING, ThemeContext, type Theme } from './theme-context';
 
 function getInitialTheme(): Theme {
   try {
@@ -59,8 +38,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    void refreshBranding();
-  }, [refreshBranding]);
+    let cancelled = false;
+    fetch('/api/v1/branding', { credentials: 'include' })
+      .then(async (resp) => {
+        if (!resp.ok || cancelled) return;
+        const json = (await resp.json()) as unknown;
+        const parsed = UiBrandingConfigSchema.safeParse(json);
+        if (!cancelled && parsed.success) setBranding(parsed.data);
+      })
+      .catch(() => {
+        // Keep default branding if unreachable
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -105,8 +97,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       {children}
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme() {
-  return useContext(ThemeContext);
 }

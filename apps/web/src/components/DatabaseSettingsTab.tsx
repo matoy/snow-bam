@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent } from 'react';
+import { useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Database, Download, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
@@ -45,6 +45,7 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
   const queryClient = useQueryClient();
 
   const [cfg, setCfg] = useState<DbSnapshotConfig>(initialConfig);
+  const [prevInitial, setPrevInitial] = useState<DbSnapshotConfig>(initialConfig);
   const [exportIncludeSecrets, setExportIncludeSecrets] = useState(false);
   const [snapshotLabel, setSnapshotLabel] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,9 +56,10 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
   >(null);
   const [confirmRestore, setConfirmRestore] = useState<SnapshotRow | null>(null);
 
-  useEffect(() => {
+  if (initialConfig !== prevInitial) {
+    setPrevInitial(initialConfig);
     setCfg(initialConfig);
-  }, [initialConfig]);
+  }
 
   const snapshotsQuery = useQuery({
     queryKey: ['admin-db-snapshots'],

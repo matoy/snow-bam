@@ -28,7 +28,7 @@ import {
   type SupportedLocale,
 } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
-import { useTheme } from '../lib/theme';
+import { useTheme } from '../lib/theme-context';
 import { changeAppLanguage } from '../i18n';
 import { HELP_TOPICS } from '../data/helpContent';
 import { ModalDialog } from './ModalDialog';
