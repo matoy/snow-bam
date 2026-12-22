@@ -140,4 +140,111 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     await expect(page.getByText(/Enable Change\/Downtime Notifications/i)).toBeVisible();
     await expect(page.getByText(/Team Editors/i)).toBeVisible();
   });
+
+  test('Domains overview & navigation to application detail', async ({ page }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: 'Domains', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /Domains Overview/i })).toBeVisible();
+
+    const firstAppLink = page.locator('article a[href^="/applications/"]').first();
+    await expect(firstAppLink).toBeVisible();
+    await firstAppLink.click();
+    await expect(page).toHaveURL(/\/applications\//);
+    await expect(page.getByRole('heading').first()).toBeVisible();
+  });
+
+  test('RBAC & Impersonation: block /admin, trigger App Owner safeguard on /downtime, exit cleanly', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: /Governance/i }).click();
+    await expect(page.getByRole('heading', { name: /Governance & RBAC/i })).toBeVisible();
+
+    const viewerEmail = 'e2e-viewer@example.com';
+    const existingRow = page.locator('tr', { hasText: viewerEmail });
+    if ((await existingRow.count()) === 0) {
+      const inviteInput = page.locator('input[name="invite_global_member"]');
+      await inviteInput.fill(viewerEmail);
+      await page
+        .locator('form', { has: inviteInput })
+        .getByRole('button', { name: /Add \/ Invite Member/i })
+        .click();
+      await expect(existingRow).toBeVisible();
+    }
+
+    await existingRow.getByRole('button', { name: /^Impersonate$/i }).click();
+    await expect(page.getByRole('button', { name: /Exit Impersonation/i })).toBeVisible();
+    await expect(page.getByRole('link', { name: /Admin Settings/i })).not.toBeVisible();
+
+    // Direct navigation to /admin must not show admin settings
+    await page.goto('/admin');
+    await expect(page.getByRole('heading', { name: /Global Admin Settings/i })).not.toBeVisible();
+
+    // Trigger App Owner safeguard on /downtime as non-editor
+    await page.getByRole('link', { name: /Schedule Downtime/i }).click();
+    await page.getByLabel(/Target Environment/i).selectOption({ index: 1 });
+    await page.getByLabel(/CHG Number/i).fill('CHG0012345');
+    await page.getByRole('button', { name: /Validate CHG/i }).click();
+    await expect(page.getByText(/CHG0012345 — Approved/i)).toBeVisible();
+    await page.getByRole('button', { name: /Apply Downtime/i }).click();
+    await expect(
+      page.getByRole('heading', { name: /Confirm App Owner Coordination/i }),
+    ).toBeVisible();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /Cancel/i })
+      .click();
+
+    // Exit impersonation and confirm admin access is restored
+    await page.getByRole('button', { name: /Exit Impersonation/i }).click();
+    await expect(page.getByRole('link', { name: /Admin Settings/i })).toBeVisible();
+  });
+
+  test('Database Backup & Restore UI: create snapshot, restore, verify safety snapshot', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: /Admin Settings/i }).click();
+    await page.getByRole('button', { name: /Database & Snapshots/i }).click();
+
+    const label = 'E2E Test Snapshot';
+    await page.getByPlaceholder(/Optional snapshot label/i).fill(label);
+    await page.getByRole('button', { name: /Create Snapshot Now/i }).click();
+    await expect(page.getByText(/Database snapshot created/i)).toBeVisible();
+
+    const snapRow = page.locator('tr', { hasText: label }).first();
+    await expect(snapRow).toBeVisible();
+
+    await snapRow.getByRole('button', { name: /^Restore$/i }).click();
+    await expect(page.getByRole('heading', { name: /Confirm Snapshot Restore/i })).toBeVisible();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: /^Restore$/i })
+      .click();
+    await expect(page.getByText(/Database restored successfully/i)).toBeVisible();
+    await expect(page.locator('tr', { hasText: /pre_import/i }).first()).toBeVisible();
+  });
+
+  test('Appearance & Branding: update title, verify reload persistence, and reset defaults', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await page.getByRole('link', { name: /Admin Settings/i }).click();
+    await page.getByRole('button', { name: /Appearance/i }).click();
+
+    const titleInput = page.locator('input[maxlength="48"]');
+    await titleInput.fill('Snow-BAM E2E');
+    await page.getByRole('button', { name: /^Save$/i }).click();
+    await expect(page.getByText(/Appearance settings saved/i)).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator('header').getByText('Snow-BAM E2E')).toBeVisible();
+
+    // Reset back to default branding cleanly
+    await page.getByRole('button', { name: /Appearance/i }).click();
+    await page.getByRole('button', { name: /Reset defaults/i }).click();
+    await page.getByRole('button', { name: /^Save$/i }).click();
+    await expect(page.getByText(/Appearance settings saved/i)).toBeVisible();
+    await expect(page.locator('header').getByText('Snow-BAM', { exact: true })).toBeVisible();
+  });
 });
