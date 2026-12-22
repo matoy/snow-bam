@@ -760,9 +760,10 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
     expect(workstation?.showOnDiagram).toBe(false);
     expect(schema.maxTraversalDepth).toBe(3);
     expect(schema.haPoolRule).toBeUndefined();
-    expect(schema.relations.length).toBe(9);
+    expect(schema.relations.length).toBe(8);
     expect(schema.relations.find((r) => r.id === 'lb-service-to-pool-uses')).toBeUndefined();
     expect(schema.relations.find((r) => r.id === 'lb-service-to-lb-runs')).toBeUndefined();
+    expect(schema.relations.find((r) => r.id === 'lb-service-to-lb-hosted')).toBeUndefined();
     expect(schema.relations.find((r) => r.id === 'lb-service-to-pool-depends')?.label).toBe(
       'LB Service → LB Pool',
     );

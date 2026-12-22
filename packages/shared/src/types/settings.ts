@@ -322,18 +322,6 @@ export function createDefaultCmdbSchema(
         enabled: true,
       },
       {
-        id: 'lb-service-to-lb-hosted',
-        label: 'LB Service → Load Balancer (Hosted on)',
-        role: 'component_to_component',
-        relationType: 'Hosted on::Hosts',
-        direction: 'parent_to_child',
-        fromClasses: ['cmdb_ci_lb_service'],
-        toClasses: [serverTable, normalizedCloudPattern],
-        edgeLabel: 'Runs on',
-        edgeStyle: 'solid',
-        enabled: true,
-      },
-      {
         id: 'db-to-server',
         label: 'Server → Hosted Database',
         role: 'component_to_component',

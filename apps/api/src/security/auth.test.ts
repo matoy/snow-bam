@@ -30,6 +30,8 @@ function createMockReply() {
 
 describe('verifyCsrfOrigin', () => {
   beforeAll(() => {
+    process.env.DATABASE_URL =
+      process.env.DATABASE_URL ?? 'postgresql://unit:unit@127.0.0.1:5432/unit';
     process.env.APP_ENCRYPTION_KEY =
       process.env.APP_ENCRYPTION_KEY ??
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
