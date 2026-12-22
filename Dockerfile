@@ -8,12 +8,10 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 RUN npm ci
 
-FROM node:26-alpine AS build
+FROM deps AS build
 ARG APP_VERSION=""
 ARG APP_GIT_SHA="local"
 ARG APP_BUILD_DATE=""
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 RUN node -e 'const fs=require("fs");const d=process.env.APP_BUILD_DATE?new Date(process.env.APP_BUILD_DATE):new Date();const p=n=>String(n).padStart(2,"0");const calver=`${d.getUTCFullYear()}.${p(d.getUTCMonth()+1)}.${p(d.getUTCDate())}.${p(d.getUTCHours())}${p(d.getUTCMinutes())}`;const info={version:(process.env.APP_VERSION||"").trim()||calver,gitSha:(process.env.APP_GIT_SHA||"").trim()||"local",buildDate:d.toISOString()};fs.writeFileSync("/app/build-info.json",JSON.stringify(info,null,2)+"\n");'
@@ -24,7 +22,8 @@ COPY package.json package-lock.json* ./
 COPY packages/shared/package.json ./packages/shared/
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev && npm cache clean --force \
+  && mkdir -p /app/apps/api/node_modules /app/packages/shared/node_modules
 
 FROM node:26-alpine AS runtime
 ARG APP_VERSION=""
@@ -48,6 +47,8 @@ RUN apk upgrade --no-cache \
 
 # Copy production dependencies and built artifacts only
 COPY --from=prod-deps --chown=node:node /app/node_modules ./node_modules
+COPY --from=prod-deps --chown=node:node /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=prod-deps --chown=node:node /app/packages/shared/node_modules ./packages/shared/node_modules
 COPY --from=build --chown=node:node /app/package.json ./package.json
 COPY --from=build --chown=node:node /app/build-info.json ./build-info.json
 COPY --from=build --chown=node:node /app/packages/shared/package.json ./packages/shared/package.json
