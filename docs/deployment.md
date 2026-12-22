@@ -8,21 +8,34 @@
    openssl rand -hex 32   # Use for APP_ENCRYPTION_KEY
    openssl rand -base64 36 # Use for SESSION_SECRET
    ```
-3. Terminate TLS in front of port `8080` using a reverse proxy (Caddy, Nginx, Traefik, or cloud load balancer) forwarding `X-Forwarded-Proto` and `Host`.
+3. Terminate TLS in front of port `8080` using a reverse proxy (Caddy, Nginx, Traefik, or cloud load balancer) forwarding `X-Forwarded-Proto` and `Host` (used by CSRF `Origin`/`Referer` validation).
 4. Start or upgrade:
    ```bash
    docker compose pull
    docker compose up -d
    ```
-5. Verify health:
+5. Verify health & build metadata:
    ```bash
    curl -fsS http://127.0.0.1:8080/healthz
    curl -fsS http://127.0.0.1:8080/readyz
    ```
 
+The production Docker image is built on **`node:26-alpine`**, runs `apk upgrade --no-cache`, strips `npm`/`corepack`/`yarn` in the runtime stage, executes as non-root `node`, and supports `read_only: true` with `cap_drop: [ALL]`.
+
 ## Backups & Restore
 
-Because **zero state is stored on the application filesystem**, backing up PostgreSQL covers 100% of Snow-BAM (including encrypted secrets, layouts, annotations, RBAC, and audit logs):
+Because **zero state is stored on the application filesystem**, backing up PostgreSQL covers 100% of Snow-BAM (including encrypted secrets, layouts, annotations, branding, RBAC, and audit logs). Two complementary options are available:
+
+### 1. Built-in Application Backup / Restore (`snow-bam-backup` v1)
+
+Under **Admin Settings → Database & Snapshots**:
+
+- Export/import gzip-compressed `.json.gz` (or legacy `.json`) backups validated by strict Zod schemas and **SHA-256 checksums**.
+- Async decompression enforces a **100 MiB anti zip-bomb limit** and the import endpoint allows up to `50 MiB` upload payloads (while regular API routes remain capped at `2 MiB`).
+- Restores execute inside a single atomic PostgreSQL transaction, automatically capture a `pre_import` safety snapshot, and preserve the acting Global Admin's active session.
+- Legacy v1 backups without a `checksumSha256` field remain supported.
+
+### 2. PostgreSQL Logical Backup (`pg_dump`)
 
 ```bash
 # Backup

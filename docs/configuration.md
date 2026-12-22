@@ -27,11 +27,25 @@
 Under **Admin Settings → Notifications & CHG**:
 
 - Toggle **Enable Change/Downtime Notifications** off to disable all notifications completely.
-- Configure **IT Owner Lookup Level** (`business_app`, `business_service`, or fallbacks) and **ServiceNow IT Owner Field** (e.g., `owned_by`, `managed_by`, `u_it_owner`).
+- Configure **IT Owner Lookup Level** (`business_app`, `business_service`, `business_service_then_app`, or `business_app_then_service`) and independent ServiceNow field names for **Business App** and **Business Service** (supports `sys_user` dot-walking and plain email fields).
 - Choose exact recipient groups independently:
   - ServiceNow IT Owner
   - Domain Managers
   - Team Managers
   - Team Editors (off by default — freely toggled)
+  - Business Service stakeholders mailing list (configurable ServiceNow field, toggleable at downtime)
   - Optional static email addresses
 - Enable any combination of **In-App**, **SMTP**, **Microsoft Graph API (M365 `sendMail`)**, and **HTTP Webhook** (Generic JSON / Teams / Slack).
+
+## Background Scheduler & Retention
+
+Under **Admin Settings → Connector Mode** and **Admin Settings → Database & Snapshots**:
+
+- **ServiceNow CMDB Auto-Sync**: configurable interval in minutes (`min 5`).
+- **Centreon Auto-Polling**: configurable interval in seconds (`min 15`) and parallel API page concurrency (`1–16` under **Centreon 26.10**).
+- **Recurring Database Snapshots**: configurable frequency in hours (`min 1`), retention count (`1–50`), and whether to include encrypted secrets.
+- **Auth State Hygiene**: expired `user_sessions` and `oidc_auth_states` are pruned automatically every hour.
+
+## Appearance & Branding
+
+Under **Admin Settings → Appearance**, Global Admins can select a preset theme, customize Light/Dark primary and hover accents, update the application title, and upload a sanitized logo (`PNG`, `JPEG`, `WebP`, or `SVG`, max `250 KB`) stored in PostgreSQL.
