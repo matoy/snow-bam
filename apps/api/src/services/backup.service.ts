@@ -24,6 +24,7 @@ import {
   teamApplications,
   teamMemberships,
   teams,
+  userSessions,
   users,
 } from '../db/schema.js';
 import { getDbSnapshotConfig } from './settings.service.js';
@@ -420,6 +421,10 @@ export async function importDatabaseBackup(
   const db = getDb();
 
   const [existingAdmin] = await db.select().from(users).where(eq(users.id, actor.id)).limit(1);
+  const existingAdminSessions = await db
+    .select()
+    .from(userSessions)
+    .where(eq(userSessions.userId, actor.id));
   const existingSecrets = backup.includeSecrets
     ? []
     : await db
@@ -449,8 +454,27 @@ export async function importDatabaseBackup(
 
     // Re-insert in strict FK dependency order (fails & rolls back atomically on duplicates/FK errors)
     await insertChunked(tx, users, backup.tables.users);
-    if (existingAdmin && !backup.tables.users.some((u) => String(u.id) === existingAdmin.id)) {
+    const matchedBackupAdmin = existingAdmin
+      ? backup.tables.users.find(
+          (u) =>
+            String(u.id) === existingAdmin.id ||
+            String(u.email ?? '').toLowerCase() === existingAdmin.email.toLowerCase(),
+        )
+      : undefined;
+    if (existingAdmin && !matchedBackupAdmin) {
       await tx.insert(users).values(existingAdmin);
+    }
+    const restoredAdminId = matchedBackupAdmin
+      ? String(matchedBackupAdmin.id)
+      : (existingAdmin?.id ?? null);
+    if (existingAdminSessions.length > 0 && restoredAdminId) {
+      await tx.insert(userSessions).values(
+        existingAdminSessions.map((s) => ({
+          ...s,
+          userId: restoredAdminId,
+          impersonatedUserId: null,
+        })),
+      );
     }
 
     await insertChunked(tx, appSettings, backup.tables.app_settings);
