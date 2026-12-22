@@ -20,8 +20,8 @@
     "lint": "eslint . --max-warnings 0",
     "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
     "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
-    "test": "npm run build --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/api",
-    "test:coverage": "npm run build --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/api",
+    "test": "npm run build --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/api && npm run test --workspace=@snow-bam/web",
+    "test:coverage": "npm run build --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/api && npm run test:coverage --workspace=@snow-bam/web",
     "test:e2e": "playwright test",
     "db:migrate": "npm run db:migrate --workspace=@snow-bam/api"
   },
