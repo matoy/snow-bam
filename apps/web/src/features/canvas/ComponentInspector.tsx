@@ -1,0 +1,325 @@
+import { useTranslation } from 'react-i18next';
+import { ExternalLink, Trash2, X } from 'lucide-react';
+import {
+  ICON_CATALOG,
+  extractDeviceType,
+  type DiagramNode,
+  type RedundancyGroup,
+} from '@snow-bam/shared';
+import { VendorIcon } from '../../components/icons/VendorIcons';
+import { HealthBadge } from '../../components/HealthBadge';
+import type { CentreonHostSearchResult } from './types';
+
+interface ComponentInspectorProps {
+  selectedNode: DiagramNode;
+  groups: RedundancyGroup[];
+  canEdit: boolean;
+  onClose: () => void;
+  onUpdateNode: (nodeKey: string, patch: Partial<DiagramNode>) => void;
+  centreonSearch: string;
+  onCentreonSearchChange: (val: string) => void;
+  centreonResults: CentreonHostSearchResult[];
+  bindingHost: CentreonHostSearchResult | null;
+  onSelectBindingHost: (host: CentreonHostSearchResult) => void;
+  bindingServiceIds: number[];
+  onBindingServiceIdsChange: (ids: number[]) => void;
+  onApplyBinding: (payload: {
+    nodeKey: string;
+    mode: 'auto' | 'host' | 'services' | 'none';
+    hostId: number | null;
+    hostName: string | null;
+    serviceIds: number[];
+    serviceNames: string[];
+  }) => void;
+  onRemoveNode: (nodeKey: string) => void;
+}
+
+export function ComponentInspector({
+  selectedNode,
+  groups,
+  canEdit,
+  onClose,
+  onUpdateNode,
+  centreonSearch,
+  onCentreonSearchChange,
+  centreonResults,
+  bindingHost,
+  onSelectBindingHost,
+  bindingServiceIds,
+  onBindingServiceIdsChange,
+  onApplyBinding,
+  onRemoveNode,
+}: ComponentInspectorProps) {
+  const { t } = useTranslation();
+
+  return (
+    <aside className="w-96 max-w-full border-l border-[var(--border-color)] bg-[var(--bg-surface)] h-[calc(100vh-8.5rem)] overflow-y-auto p-4 space-y-5 shadow-xl">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <VendorIcon iconKey={selectedNode.iconKey} size={22} />
+          <div className="min-w-0">
+            <h2 className="font-bold text-sm truncate">{selectedNode.label}</h2>
+            <p className="text-[11px] text-[var(--text-secondary)] truncate">
+              {selectedNode.sysClassName ?? selectedNode.source}
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="p-1 rounded hover:bg-[var(--bg-subtle)]"
+          aria-label={t('common.close')}
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <HealthBadge
+          status={selectedNode.health.status}
+          inDowntime={selectedNode.health.inDowntime}
+          acknowledged={selectedNode.health.acknowledged}
+        />
+        {selectedNode.snowDeepLink && (
+          <a
+            href={selectedNode.snowDeepLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary text-[11px] py-1 px-2 inline-flex items-center gap-1"
+          >
+            <ExternalLink size={11} /> ServiceNow
+          </a>
+        )}
+        {selectedNode.health.deepLink && (
+          <a
+            href={selectedNode.health.deepLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-secondary text-[11px] py-1 px-2 inline-flex items-center gap-1"
+          >
+            <ExternalLink size={11} /> Centreon
+          </a>
+        )}
+      </div>
+
+      <dl className="grid grid-cols-2 gap-2 text-xs bg-[var(--bg-subtle)] p-3 rounded-lg">
+        {selectedNode.fqdn && (
+          <>
+            <dt className="text-[var(--text-secondary)]">FQDN</dt>
+            <dd className="font-mono text-[11px] truncate" title={selectedNode.fqdn}>
+              {selectedNode.fqdn}
+            </dd>
+          </>
+        )}
+        {selectedNode.ipAddress && (
+          <>
+            <dt className="text-[var(--text-secondary)]">IP</dt>
+            <dd className="font-mono text-[11px]">{selectedNode.ipAddress}</dd>
+          </>
+        )}
+        {selectedNode.category && (
+          <>
+            <dt className="text-[var(--text-secondary)]">Category</dt>
+            <dd>{selectedNode.category}</dd>
+          </>
+        )}
+        {(() => {
+          const dt = extractDeviceType(selectedNode.attributes);
+          if (!dt) return null;
+          return (
+            <>
+              <dt className="text-[var(--text-secondary)]">Device Type</dt>
+              <dd>{dt}</dd>
+            </>
+          );
+        })()}
+        {selectedNode.manufacturer && (
+          <>
+            <dt className="text-[var(--text-secondary)]">Vendor</dt>
+            <dd>{selectedNode.manufacturer}</dd>
+          </>
+        )}
+        {selectedNode.supportGroup && (
+          <>
+            <dt className="text-[var(--text-secondary)]">Support</dt>
+            <dd>{selectedNode.supportGroup}</dd>
+          </>
+        )}
+      </dl>
+
+      {canEdit && (
+        <div className="space-y-3 border-t border-[var(--border-color)] pt-3">
+          <div>
+            <label className="block text-xs font-semibold mb-1">{t('canvas.impact')}</label>
+            <select
+              value={selectedNode.impact}
+              onChange={(e) =>
+                onUpdateNode(selectedNode.nodeKey, {
+                  impact: e.target.value as 'critical' | 'informational',
+                })
+              }
+              className="input-field w-full text-xs"
+            >
+              <option value="critical">{t('canvas.impactCritical')}</option>
+              <option value="informational">{t('canvas.impactInfo')}</option>
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">
+              {t('canvas.redundancyGroup')}
+            </label>
+            <select
+              value={selectedNode.redundancyGroupId ?? ''}
+              onChange={(e) =>
+                onUpdateNode(selectedNode.nodeKey, {
+                  redundancyGroupId: e.target.value || null,
+                })
+              }
+              className="input-field w-full text-xs"
+            >
+              <option value="">{t('canvas.noGroup')}</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name} (min {g.minHealthy})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold mb-1">{t('canvas.icon')}</label>
+            <div className="grid grid-cols-5 gap-1.5 max-h-40 overflow-y-auto p-1 border border-[var(--border-color)] rounded-lg">
+              {ICON_CATALOG.map((entry) => (
+                <button
+                  key={entry.key}
+                  type="button"
+                  onClick={() =>
+                    onUpdateNode(selectedNode.nodeKey, {
+                      iconKey: entry.key,
+                      customIconKey: entry.key,
+                    })
+                  }
+                  className={`flex flex-col items-center p-1 rounded hover:bg-[var(--bg-subtle)] ${selectedNode.iconKey === entry.key ? 'ring-2 ring-[var(--accent)]' : ''}`}
+                  title={entry.label}
+                >
+                  <VendorIcon iconKey={entry.key} size={13} />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="border-t border-[var(--border-color)] pt-3 space-y-2">
+        <h3 className="text-xs font-semibold">{t('canvas.services')}</h3>
+        {selectedNode.health.services.length === 0 ? (
+          <p className="text-xs text-[var(--text-secondary)]">{t('canvas.noServices')}</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {selectedNode.health.services.map((s) => (
+              <li
+                key={s.serviceId}
+                className="text-xs p-2 rounded-lg border border-[var(--border-color)] space-y-1"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium truncate">{s.name}</span>
+                  <HealthBadge
+                    status={s.status}
+                    inDowntime={s.inDowntime}
+                    acknowledged={s.acknowledged}
+                    compact
+                  />
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">{s.output}</div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {canEdit && (
+        <div className="border-t border-[var(--border-color)] pt-3 space-y-2">
+          <h3 className="text-xs font-semibold">{t('canvas.centreonBinding')}</h3>
+          <div className="text-[11px] text-[var(--text-secondary)]">
+            Current: <strong>{selectedNode.binding.mode}</strong>{' '}
+            {selectedNode.health.hostName ? `(${selectedNode.health.hostName})` : ''}
+          </div>
+          <input
+            type="search"
+            value={centreonSearch}
+            onChange={(e) => onCentreonSearchChange(e.target.value)}
+            placeholder="Search Centreon host..."
+            className="input-field w-full text-xs"
+          />
+          <div className="max-h-32 overflow-y-auto space-y-1">
+            {centreonResults.slice(0, 6).map((h) => (
+              <button
+                key={h.hostId}
+                type="button"
+                onClick={() => onSelectBindingHost(h)}
+                className={`w-full text-left px-2 py-1 rounded text-xs border ${bindingHost?.hostId === h.hostId ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--border-color)] hover:bg-[var(--bg-subtle)]'}`}
+              >
+                <div className="font-medium truncate">{h.hostName}</div>
+                <div className="text-[10px] text-[var(--text-secondary)]">
+                  {h.services.length} services
+                </div>
+              </button>
+            ))}
+          </div>
+          {bindingHost && (
+            <div className="space-y-2 p-2 rounded-lg bg-[var(--bg-subtle)]">
+              <div className="text-[11px] font-semibold">
+                Optional: select specific services (shared host)
+              </div>
+              {bindingHost.services.map((s) => (
+                <label key={s.serviceId} className="flex items-center gap-2 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={bindingServiceIds.includes(s.serviceId)}
+                    onChange={(e) =>
+                      onBindingServiceIdsChange(
+                        e.target.checked
+                          ? [...bindingServiceIds, s.serviceId]
+                          : bindingServiceIds.filter((id) => id !== s.serviceId),
+                      )
+                    }
+                  />
+                  <span>{s.name}</span>
+                </label>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  onApplyBinding({
+                    nodeKey: selectedNode.nodeKey,
+                    mode: bindingServiceIds.length > 0 ? 'services' : 'host',
+                    hostId: bindingHost.hostId,
+                    hostName: bindingHost.hostName,
+                    serviceIds: bindingServiceIds,
+                    serviceNames: bindingHost.services
+                      .filter((s) => bindingServiceIds.includes(s.serviceId))
+                      .map((s) => s.name),
+                  })
+                }
+                className="btn-primary w-full text-xs cursor-pointer"
+              >
+                Apply Binding
+              </button>
+            </div>
+          )}
+          {selectedNode.source !== 'cmdb' && (
+            <button
+              type="button"
+              onClick={() => onRemoveNode(selectedNode.nodeKey)}
+              className="btn-secondary w-full text-xs text-red-600 inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              <Trash2 size={13} />
+              {t('canvas.removeNode')}
+            </button>
+          )}
+        </div>
+      )}
+    </aside>
+  );
+}

@@ -143,7 +143,8 @@
     "deleteEdge": "Supprimer la liaison",
     "edgeLabel": "Libellé de la liaison",
     "edgeStyle": "Style de trait",
-    "fitToMembers": "Ajuster aux membres"
+    "fitToMembers": "Ajuster aux membres",
+    "haPoolAssignHint": "Assignez des composants à un pool dans l'inspecteur, puis cliquez sur Enregistrer."
   },
   "downtime": {
     "title": "Planifier un Downtime Centreon",
@@ -407,5 +408,10 @@
     "title": "Centre d'aide en ligne",
     "subtitle": "Documentation pas à pas pour chaque fonctionnalité et rôle de Snow-BAM.",
     "searchPlaceholder": "Rechercher dans l'aide..."
+  },
+  "errorBoundary": {
+    "title": "Une erreur est survenue",
+    "description": "Une erreur d'affichage inattendue s'est produite. Rechargez la page pour continuer.",
+    "reload": "Recharger la page"
   }
 }

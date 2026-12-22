@@ -143,7 +143,8 @@
     "deleteEdge": "Verbindung löschen",
     "edgeLabel": "Verbindungsname",
     "edgeStyle": "Linienstil",
-    "fitToMembers": "An Mitglieder anpassen"
+    "fitToMembers": "An Mitglieder anpassen",
+    "haPoolAssignHint": "Weisen Sie Komponenten im Inspektor einem Pool zu und klicken Sie auf Änderungen speichern."
   },
   "downtime": {
     "title": "Centreon-Downtime planen",
@@ -407,5 +408,10 @@
     "title": "Online-Hilfezentrum",
     "subtitle": "Schritt-für-Schritt-Dokumentation für alle Snow-BAM-Funktionen und Rollen.",
     "searchPlaceholder": "Hilfethemen durchsuchen..."
+  },
+  "errorBoundary": {
+    "title": "Etwas ist schiefgelaufen",
+    "description": "Ein unerwarteter Darstellungsfehler ist aufgetreten. Laden Sie die Seite neu, um fortzufahren.",
+    "reload": "Seite neu laden"
   }
 }

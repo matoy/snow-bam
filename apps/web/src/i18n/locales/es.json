@@ -143,7 +143,8 @@
     "deleteEdge": "Eliminar enlace",
     "edgeLabel": "Etiqueta del enlace",
     "edgeStyle": "Estilo de línea",
-    "fitToMembers": "Ajustar a los miembros"
+    "fitToMembers": "Ajustar a los miembros",
+    "haPoolAssignHint": "Asigne componentes a un grupo en el panel de inspección y haga clic en Guardar."
   },
   "downtime": {
     "title": "Programar Downtime en Centreon",
@@ -407,5 +408,10 @@
     "title": "Centro de ayuda en línea",
     "subtitle": "Documentación paso a paso para cada función y rol de Snow-BAM.",
     "searchPlaceholder": "Buscar temas de ayuda..."
+  },
+  "errorBoundary": {
+    "title": "Algo salió mal",
+    "description": "Se produjo un error inesperado de renderizado. Recargue la página para continuar.",
+    "reload": "Recargar página"
   }
 }

@@ -143,7 +143,8 @@
     "deleteEdge": "Delete Link",
     "edgeLabel": "Link Label",
     "edgeStyle": "Line Style",
-    "fitToMembers": "Fit around members"
+    "fitToMembers": "Fit around members",
+    "haPoolAssignHint": "Assign components to a pool in the Inspector Drawer, then click Save Changes."
   },
   "downtime": {
     "title": "Schedule Centreon Downtime",
@@ -407,5 +408,10 @@
     "title": "Online Help Center",
     "subtitle": "Step-by-step documentation for every Snow-BAM feature and role.",
     "searchPlaceholder": "Search help topics..."
+  },
+  "errorBoundary": {
+    "title": "Something went wrong",
+    "description": "An unexpected rendering error occurred. Reload the page to continue.",
+    "reload": "Reload page"
   }
 }
