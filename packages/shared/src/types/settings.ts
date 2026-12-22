@@ -394,7 +394,7 @@ export const ServiceNowConfigSchema = z.object({
       relationships: z.string().default('cmdb_rel_ci'),
       changeRequest: z.string().default('change_request'),
     })
-    .default({}),
+    .prefault({}),
   // Relation type names matching cmdb_rel_ci.type.name
   relations: z
     .object({
@@ -404,14 +404,14 @@ export const ServiceNowConfigSchema = z.object({
       stackToSwitch: z.string().default('Members::Member of'),
       appDataInterface: z.string().default('Receives data from::Sends data to'),
     })
-    .default({}),
+    .prefault({}),
   // Custom fields
   fields: z
     .object({
       itDomain: z.string().default('u_it_domain'),
       businessCriticality: z.string().default('u_business_criticality'),
     })
-    .default({}),
+    .prefault({}),
   vpnCategories: z.array(z.string()).default(['VPN-P2S', 'VPN-S2S']),
   cmdbSchema: CmdbSchemaConfigSchema.optional(),
   autoSyncEnabled: z.boolean().default(true),
@@ -589,7 +589,7 @@ export const CentreonConfigSchema = z.object({
       caseInsensitive: z.boolean().default(true),
       stripFqdnDomain: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   downtimeSuppressesCritical: z.boolean().default(false),
 });
 export type CentreonConfig = z.infer<typeof CentreonConfigSchema>;
@@ -640,7 +640,7 @@ export const NotificationConfigSchema = z.object({
       username: z.string().default(''),
       fromAddress: z.string().default('noreply@snow-bam.local'),
     })
-    .default({}),
+    .prefault({}),
   /** Optional channel: Microsoft Graph API (M365 sendMail via OAuth2 Client Credentials) */
   graphApiM365: z
     .object({
@@ -649,7 +649,7 @@ export const NotificationConfigSchema = z.object({
       clientId: z.string().default(''),
       senderUpn: z.string().default(''),
     })
-    .default({}),
+    .prefault({}),
   /** Optional channel: Generic HTTP Webhook (Teams / Slack / Power Automate) */
   webhook: z
     .object({
@@ -657,7 +657,7 @@ export const NotificationConfigSchema = z.object({
       url: z.string().default(''),
       format: z.enum(['generic', 'teams', 'slack']).default('generic'),
     })
-    .default({}),
+    .prefault({}),
 });
 export type NotificationConfig = z.infer<typeof NotificationConfigSchema>;
 

@@ -1,0 +1,12 @@
+title = "Snow-BAM Gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Allow deterministic dummy hex encryption keys used in .env.example, CI workflows, and unit tests"
+regexTarget = "secret"
+regexes = [
+  '''^0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef$''',
+  '''^fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210$''',
+]

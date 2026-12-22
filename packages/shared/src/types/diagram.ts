@@ -44,7 +44,7 @@ export const DiagramNodeSchema = z.object({
   positionY: z.number(),
   parentNodeKey: z.string().nullable(),
   isSharedOrNetwork: z.boolean(),
-  attributes: z.record(z.unknown()),
+  attributes: z.record(z.string(), z.unknown()),
   snowDeepLink: z.string().nullable(),
   binding: CentreonBindingSchema,
   health: ComponentHealthSchema,

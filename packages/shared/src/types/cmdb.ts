@@ -41,7 +41,7 @@ export const CmdbItemSummarySchema = z.object({
   description: z.string().nullable(),
   environmentName: z.string().nullable(),
   snowDeepLink: z.string().nullable(),
-  attributes: z.record(z.unknown()),
+  attributes: z.record(z.string(), z.unknown()),
   inferredIcon: IconKeySchema,
 });
 export type CmdbItemSummary = z.infer<typeof CmdbItemSummarySchema>;
@@ -115,7 +115,7 @@ export type ApplicationSummary = z.infer<typeof ApplicationSummarySchema>;
 
 export const ApplicationDetailSchema = ApplicationSummarySchema.extend({
   dataInterfaces: z.array(DataInterfaceFlowSchema),
-  attributes: z.record(z.unknown()),
+  attributes: z.record(z.string(), z.unknown()),
 });
 export type ApplicationDetail = z.infer<typeof ApplicationDetailSchema>;
 

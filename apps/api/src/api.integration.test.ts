@@ -7,7 +7,7 @@ import { syncCatalogAndGraphs, syncCentreonCache } from './services/sync.service
 import { resetEnvCache } from './config.js';
 import { auditLogs, users } from './db/schema.js';
 import { desc, eq } from 'drizzle-orm';
-import { MASK_PLACEHOLDER } from '@snow-bam/shared';
+import { formatMaskedSecretPreview } from '@snow-bam/shared';
 import { hashPassword } from './security/crypto.js';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
@@ -99,7 +99,9 @@ describe.skipIf(!hasDatabase)('API & PostgreSQL Integration Tests', () => {
     expect(bodyText).not.toContain('TOP-SECRET-CENTREON-TOKEN');
     const json = save.json();
     expect(json.centreon.secrets.apiToken.hasValue).toBe(true);
-    expect(json.centreon.secrets.apiToken.masked).toBe(MASK_PLACEHOLDER);
+    expect(json.centreon.secrets.apiToken.masked).toBe(
+      formatMaskedSecretPreview('TOP-SECRET-CENTREON-TOKEN'),
+    );
   });
 
   it('filters catalog by u_it_domain & u_business_criticality and computes HA degraded WARNING mode', async () => {
