@@ -19,8 +19,11 @@ describe('CmdbSchemaEditor', () => {
     expect(screen.getByText(/CMDB Classes/i)).toBeInTheDocument();
     expect(screen.getByText(/CMDB Relations Between Classes/i)).toBeInTheDocument();
 
-    // LB Pool -> Resource default rule is present with cmdb_ci_cmp_resource and cmdb_ci_lb_service
-    expect(screen.getByDisplayValue('LB Pool → Resource')).toBeInTheDocument();
+    // Default labels and LB Pool -> Component rule with cmdb_ci_cmp_resource and cmdb_ci_lb_service
+    expect(
+      screen.getByDisplayValue('Business Service (Environment) → Component'),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue('LB Pool → Component')).toBeInTheDocument();
     expect(screen.getAllByText('cmdb_ci_cmp_resource').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('cmdb_ci_lb_service').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByDisplayValue('5')).toBeInTheDocument();
@@ -32,6 +35,6 @@ describe('CmdbSchemaEditor', () => {
     await user.click(screen.getByRole('button', { name: /Add Relation/i }));
     await user.click(screen.getByRole('button', { name: /Reset to Default Schema/i }));
 
-    expect(screen.getByDisplayValue('LB Pool → Resource')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('LB Pool → Component')).toBeInTheDocument();
   });
 });
