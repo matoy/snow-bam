@@ -45,10 +45,18 @@ import {
   traverseEnvironmentCmdbGraph,
 } from './scope.js';
 
+export interface BuildEnvironmentDiagramOptions {
+  ignoreSavedCustomizations?: boolean;
+  resetCentreonBindings?: boolean;
+}
+
 export async function buildEnvironmentDiagram(
   envItemId: string,
   user: AuthUser,
+  options?: BuildEnvironmentDiagramOptions,
 ): Promise<EnvironmentDiagramResponse | null> {
+  const ignoreSaved = Boolean(options?.ignoreSavedCustomizations);
+  const resetBindings = Boolean(options?.resetCentreonBindings);
   const resolved = await getEnvironmentAppScope(envItemId);
   if (!resolved) return null;
 
@@ -75,17 +83,30 @@ export async function buildEnvironmentDiagram(
       .from(environmentDiagrams)
       .where(eq(environmentDiagrams.environmentItemId, envItemId))
       .limit(1),
-    db
-      .select()
-      .from(diagramRedundancyGroups)
-      .where(eq(diagramRedundancyGroups.environmentItemId, envItemId)),
-    db.select().from(diagramNodes).where(eq(diagramNodes.environmentItemId, envItemId)),
-    db.select().from(diagramEdges).where(eq(diagramEdges.environmentItemId, envItemId)),
-    db.select().from(diagramAnnotations).where(eq(diagramAnnotations.environmentItemId, envItemId)),
-    db
-      .select()
-      .from(componentCentreonBindings)
-      .where(eq(componentCentreonBindings.environmentItemId, envItemId)),
+    ignoreSaved
+      ? Promise.resolve([])
+      : db
+          .select()
+          .from(diagramRedundancyGroups)
+          .where(eq(diagramRedundancyGroups.environmentItemId, envItemId)),
+    ignoreSaved
+      ? Promise.resolve([])
+      : db.select().from(diagramNodes).where(eq(diagramNodes.environmentItemId, envItemId)),
+    ignoreSaved
+      ? Promise.resolve([])
+      : db.select().from(diagramEdges).where(eq(diagramEdges.environmentItemId, envItemId)),
+    ignoreSaved
+      ? Promise.resolve([])
+      : db
+          .select()
+          .from(diagramAnnotations)
+          .where(eq(diagramAnnotations.environmentItemId, envItemId)),
+    resetBindings
+      ? Promise.resolve([])
+      : db
+          .select()
+          .from(componentCentreonBindings)
+          .where(eq(componentCentreonBindings.environmentItemId, envItemId)),
     db.select().from(centreonStatusCache),
   ]);
 
@@ -400,7 +421,7 @@ export async function buildEnvironmentDiagram(
     requiresSafeguardForDowntime:
       changePolicy.alwaysRequireSafeguard || requiresOwnerCoordinationSafeguard(user, scope),
     manualDowntimeAllowed: canUseManualDowntimeWindow(user, scope, changePolicy.requireApprovedChg),
-    hasLayoutSaved: Boolean(meta?.hasLayoutSaved),
+    hasLayoutSaved: ignoreSaved ? false : Boolean(meta?.hasLayoutSaved),
     health: rollup,
     redundancyGroups,
     nodes,

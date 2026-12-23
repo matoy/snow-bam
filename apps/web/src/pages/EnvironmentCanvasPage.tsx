@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
+import { AlertTriangle } from 'lucide-react';
 import {
   Background,
   Controls,
@@ -91,6 +92,13 @@ export function EnvironmentCanvasPage() {
   const [haModalOpen, setHaModalOpen] = useState(false);
   const [newPoolName, setNewPoolName] = useState('');
   const [newPoolMinHealthy, setNewPoolMinHealthy] = useState(1);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetIncludeBindings, setResetIncludeBindings] = useState(false);
+  const [pendingReset, setPendingReset] = useState(false);
+  const [pendingResetBindings, setPendingResetBindings] = useState(false);
+  const [previewHealthGroups, setPreviewHealthGroups] = useState<
+    EnvironmentDiagramResponse['health']['groups'] | null
+  >(null);
 
   const [centreonSearch, setCentreonSearch] = useState('');
   const [bindingHost, setBindingHost] = useState<CentreonHostSearchResult | null>(null);
@@ -213,35 +221,61 @@ export function EnvironmentCanvasPage() {
     [selectPoolById, updateGroupGeometry, canEdit],
   );
 
+  const activeHealthGroups = previewHealthGroups ?? diagramQuery.data?.health.groups;
+
+  const applyDiagramSnapshot = useCallback(
+    (data: EnvironmentDiagramResponse, autoLayout: boolean) => {
+      setLocalModels(data.nodes);
+      setAnnotations(data.annotations);
+      setGroups(data.redundancyGroups);
+      setSuppressedCmdbEdges(
+        (data.suppressedEdges ?? []).map((s) => ({
+          sourceNodeKey: s.sourceNodeKey,
+          targetNodeKey: s.targetNodeKey,
+          relationType: s.relationType ?? null,
+        })),
+      );
+      setSelectedNodeKey(null);
+      setSelectedAnnotationId(null);
+      setSelectedGroupId(null);
+      setSelectedEdgeId(null);
+      const baseFlowNodes = buildBaseFlowNodes(data, updateAnnotationLocal);
+      const flowEdges = buildFlowEdges(data);
+      const laidOut = autoLayout ? applyDagreAutoLayout(baseFlowNodes, flowEdges) : baseFlowNodes;
+      setRfNodes(
+        syncHaPoolNodes(
+          data.redundancyGroups,
+          data.nodes,
+          laidOut,
+          data.health.groups,
+          data.canEdit,
+        ),
+      );
+      setRfEdges(flowEdges);
+    },
+    [setRfEdges, setRfNodes, syncHaPoolNodes, updateAnnotationLocal],
+  );
+
   const [prevDiagramData, setPrevDiagramData] = useState<EnvironmentDiagramResponse | undefined>(
     undefined,
   );
   if (diagramQuery.data && diagramQuery.data !== prevDiagramData) {
     const data = diagramQuery.data;
     setPrevDiagramData(data);
-    setLocalModels(data.nodes);
-    setAnnotations(data.annotations);
-    setGroups(data.redundancyGroups);
-    setSuppressedCmdbEdges(
-      (data.suppressedEdges ?? []).map((s) => ({
-        sourceNodeKey: s.sourceNodeKey,
-        targetNodeKey: s.targetNodeKey,
-        relationType: s.relationType ?? null,
-      })),
-    );
+    setPendingReset(false);
+    setPendingResetBindings(false);
+    setPreviewHealthGroups(null);
     setInteractionMode(data.canEdit ? 'select' : 'pan');
-    const baseFlowNodes = buildBaseFlowNodes(data, updateAnnotationLocal);
-    setRfNodes(
-      syncHaPoolNodes(
-        data.redundancyGroups,
-        data.nodes,
-        baseFlowNodes,
-        data.health.groups,
-        data.canEdit,
-      ),
-    );
-    setRfEdges(buildFlowEdges(data));
+    applyDiagramSnapshot(data, false);
   }
+
+  const cancelPendingReset = useCallback(() => {
+    if (!diagramQuery.data) return;
+    applyDiagramSnapshot(diagramQuery.data, false);
+    setPendingReset(false);
+    setPendingResetBindings(false);
+    setPreviewHealthGroups(null);
+  }, [applyDiagramSnapshot, diagramQuery.data]);
 
   const actions = useCanvasActions({
     envId,
@@ -256,6 +290,21 @@ export function EnvironmentCanvasPage() {
     extLabel,
     extSubtitle,
     extIcon,
+    pendingReset,
+    pendingResetBindings,
+    onAfterSave: () => {
+      setPendingReset(false);
+      setPendingResetBindings(false);
+      setPreviewHealthGroups(null);
+    },
+    onAfterPreviewReset: (fresh, resetBindings) => {
+      applyDiagramSnapshot(fresh, true);
+      setPendingReset(true);
+      setPendingResetBindings(resetBindings);
+      setPreviewHealthGroups(fresh.health.groups);
+      setResetModalOpen(false);
+      setResetIncludeBindings(false);
+    },
     onAfterAddThirdParty: () => setThirdPartyOpen(false),
     onAfterAddExternal: () => {
       setExternalOpen(false);
@@ -335,10 +384,10 @@ export function EnvironmentCanvasPage() {
             : undefined;
           return { ...n, data: { model: updatedModel, groupName } };
         });
-        return syncHaPoolNodes(groups, nextModels, updated, diagramQuery.data?.health.groups);
+        return syncHaPoolNodes(groups, nextModels, updated, activeHealthGroups);
       });
     },
-    [localModels, groups, setRfNodes, syncHaPoolNodes, diagramQuery.data],
+    [localModels, groups, setRfNodes, syncHaPoolNodes, activeHealthGroups],
   );
 
   const bulkAssignPool = useCallback(
@@ -357,10 +406,10 @@ export function EnvironmentCanvasPage() {
           const groupName = poolId ? groups.find((g) => g.id === poolId)?.name : undefined;
           return { ...n, data: { model: updatedModel, groupName } };
         });
-        return syncHaPoolNodes(groups, nextModels, updated, diagramQuery.data?.health.groups);
+        return syncHaPoolNodes(groups, nextModels, updated, activeHealthGroups);
       });
     },
-    [localModels, groups, setRfNodes, syncHaPoolNodes, diagramQuery.data],
+    [localModels, groups, setRfNodes, syncHaPoolNodes, activeHealthGroups],
   );
 
   const fitPoolToMembers = useCallback(
@@ -394,9 +443,7 @@ export function EnvironmentCanvasPage() {
     setRfEdges((eds) =>
       eds.filter((e) => e.source !== `pool-${groupId}` && e.target !== `pool-${groupId}`),
     );
-    setRfNodes((prev) =>
-      syncHaPoolNodes(nextGroups, nextModels, prev, diagramQuery.data?.health.groups),
-    );
+    setRfNodes((prev) => syncHaPoolNodes(nextGroups, nextModels, prev, activeHealthGroups));
     if (selectedGroupId === groupId) setSelectedGroupId(null);
   };
 
@@ -573,6 +620,7 @@ export function EnvironmentCanvasPage() {
         onInteractionModeChange={setInteractionMode}
         isRefreshing={actions.refreshLiveMutation.isPending}
         isSaving={actions.saveMutation.isPending}
+        isResetting={actions.previewResetMutation.isPending}
         onRefreshLive={() => actions.refreshLiveMutation.mutate()}
         onAutoLayout={() => setRfNodes((prev) => applyDagreAutoLayout(prev, rfEdges))}
         onOpenThirdParty={() => setThirdPartyOpen(true)}
@@ -580,9 +628,46 @@ export function EnvironmentCanvasPage() {
         onAddNote={() => addAnnotation('note')}
         onAddZone={() => addAnnotation('zone')}
         onOpenHaModal={() => setHaModalOpen(true)}
+        onOpenResetModal={() => {
+          setResetIncludeBindings(false);
+          setResetModalOpen(true);
+        }}
         onSave={() => actions.saveMutation.mutate()}
         onExportImage={(fmt) => void actions.exportImage(fmt)}
       />
+
+      {canEdit && pendingReset && (
+        <div
+          role="status"
+          className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-300 dark:border-amber-800 px-4 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200"
+        >
+          <div className="inline-flex items-center gap-2">
+            <AlertTriangle size={14} className="shrink-0" />
+            <span>
+              {t('canvas.resetPendingBanner')}
+              {pendingResetBindings ? ` ${t('canvas.resetPendingBindingsNote')}` : ''}
+            </span>
+          </div>
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              onClick={cancelPendingReset}
+              disabled={actions.saveMutation.isPending}
+              className="btn-secondary py-1 px-2.5 text-xs cursor-pointer"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={() => actions.saveMutation.mutate()}
+              disabled={actions.saveMutation.isPending}
+              className="btn-primary py-1 px-2.5 text-xs cursor-pointer"
+            >
+              {t('canvas.saveLayout')}
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 flex relative min-h-[540px]">
         <div
@@ -734,9 +819,7 @@ export function EnvironmentCanvasPage() {
             onUpdateGroupField={(groupId, patch) => {
               const next = groups.map((g) => (g.id === groupId ? { ...g, ...patch } : g));
               setGroups(next);
-              setRfNodes((prev) =>
-                syncHaPoolNodes(next, localModels, prev, diagramQuery.data?.health.groups),
-              );
+              setRfNodes((prev) => syncHaPoolNodes(next, localModels, prev, activeHealthGroups));
             }}
             onUpdateGroupGeometry={updateGroupGeometry}
             onFitToMembers={fitPoolToMembers}
@@ -807,13 +890,17 @@ export function EnvironmentCanvasPage() {
           };
           const nextGroups = [...groups, created];
           setGroups(nextGroups);
-          setRfNodes((prev) =>
-            syncHaPoolNodes(nextGroups, localModels, prev, diagramQuery.data?.health.groups),
-          );
+          setRfNodes((prev) => syncHaPoolNodes(nextGroups, localModels, prev, activeHealthGroups));
           setNewPoolName('');
           setNewPoolMinHealthy(1);
         }}
         onDeletePool={deletePoolById}
+        resetModalOpen={resetModalOpen}
+        onCloseResetModal={() => setResetModalOpen(false)}
+        resetIncludeBindings={resetIncludeBindings}
+        onResetIncludeBindingsChange={setResetIncludeBindings}
+        isResetting={actions.previewResetMutation.isPending}
+        onConfirmReset={() => actions.previewResetMutation.mutate(resetIncludeBindings)}
       />
     </div>
   );

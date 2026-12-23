@@ -33,6 +33,12 @@ interface CanvasModalsProps {
   onNewPoolMinHealthyChange: (val: number) => void;
   onCreatePool: () => void;
   onDeletePool: (groupId: string) => void;
+  resetModalOpen: boolean;
+  onCloseResetModal: () => void;
+  resetIncludeBindings: boolean;
+  onResetIncludeBindingsChange: (val: boolean) => void;
+  isResetting: boolean;
+  onConfirmReset: () => void;
 }
 
 export function CanvasModals({
@@ -60,6 +66,12 @@ export function CanvasModals({
   onNewPoolMinHealthyChange,
   onCreatePool,
   onDeletePool,
+  resetModalOpen,
+  onCloseResetModal,
+  resetIncludeBindings,
+  onResetIncludeBindingsChange,
+  isResetting,
+  onConfirmReset,
 }: CanvasModalsProps) {
   const { t } = useTranslation();
 
@@ -219,6 +231,65 @@ export function CanvasModals({
             ))}
           </ul>
           <p className="text-[11px] text-[var(--text-secondary)]">{t('canvas.haPoolAssignHint')}</p>
+        </div>
+      </ModalDialog>
+
+      <ModalDialog
+        open={resetModalOpen}
+        onClose={onCloseResetModal}
+        title={t('canvas.resetModalTitle')}
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-[var(--text-secondary)]">{t('canvas.resetModalIntro')}</p>
+          <ul className="list-disc pl-5 space-y-1 text-xs text-[var(--text-secondary)]">
+            <li>{t('canvas.resetItemLayout')}</li>
+            <li>{t('canvas.resetItemNodes')}</li>
+            <li>{t('canvas.resetItemEdges')}</li>
+            <li>{t('canvas.resetItemAnnotations')}</li>
+          </ul>
+          <div className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] p-3">
+            <label
+              htmlFor="reset-centreon-bindings"
+              className="flex items-start gap-2.5 cursor-pointer"
+            >
+              <input
+                id="reset-centreon-bindings"
+                type="checkbox"
+                checked={resetIncludeBindings}
+                onChange={(e) => onResetIncludeBindingsChange(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-[var(--accent)]"
+              />
+              <span className="space-y-0.5">
+                <span className="block text-xs font-medium text-[var(--text-primary)]">
+                  {t('canvas.resetCentreonLabel')}
+                </span>
+                <span className="block text-[11px] text-[var(--text-secondary)]">
+                  {t('canvas.resetCentreonHint')}
+                </span>
+              </span>
+            </label>
+          </div>
+          <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+            {t('canvas.resetLocalNote')}
+          </p>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onCloseResetModal}
+              disabled={isResetting}
+              className="btn-secondary text-sm cursor-pointer"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={onConfirmReset}
+              disabled={isResetting}
+              className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-medium cursor-pointer"
+            >
+              {t('canvas.resetConfirmButton')}
+            </button>
+          </div>
         </div>
       </ModalDialog>
     </>

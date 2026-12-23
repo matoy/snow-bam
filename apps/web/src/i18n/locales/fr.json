@@ -162,7 +162,21 @@
     "defaultLinkLabel": "Lien",
     "zoneLabel": "Zone",
     "assignComponentsHint": "Assigner des composants dans l'inspecteur",
-    "haMinLabel": "min"
+    "haMinLabel": "min",
+    "resetDiagram": "Réinitialiser",
+    "resetModalTitle": "Réinitialiser le schéma d'environnement",
+    "resetModalIntro": "Cette action réinitialise la vue locale de l'éditeur vers l'état CMDB pur et applique la mise en page automatique :",
+    "resetItemLayout": "Positions, libellés, sous-titres, descriptions, icônes et impacts personnalisés",
+    "resetItemNodes": "CI CMDB tiers et composants externes ajoutés manuellement",
+    "resetItemEdges": "Liens manuels et relations CMDB masquées",
+    "resetItemAnnotations": "Notes, zones, pools HA personnalisés et modifications des pools HA CMDB",
+    "resetCentreonLabel": "Réinitialiser aussi les associations Centreon (retour en mode Auto)",
+    "resetCentreonHint": "Laissez décoché pour conserver les liaisons hôtes/services manuelles.",
+    "resetLocalNote": "Cette réinitialisation reste locale tant que vous n'avez pas cliqué sur Enregistrer. Annuler ou quitter la page préserve la version sauvegardée.",
+    "resetConfirmButton": "Réinitialiser",
+    "resetLocalToast": "Schéma réinitialisé localement — cliquez sur Enregistrer pour sauvegarder.",
+    "resetPendingBanner": "Réinitialisation locale non enregistrée.",
+    "resetPendingBindingsNote": "Les liaisons Centreon repasseront en mode Auto à l'enregistrement."
   },
   "downtime": {
     "title": "Planifier un Downtime Centreon",

@@ -11,6 +11,7 @@ import {
   MousePointer2,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Shield,
   StickyNote,
@@ -27,6 +28,7 @@ interface CanvasToolbarProps {
   onInteractionModeChange: (mode: 'select' | 'pan') => void;
   isRefreshing: boolean;
   isSaving: boolean;
+  isResetting: boolean;
   onRefreshLive: () => void;
   onAutoLayout: () => void;
   onOpenThirdParty: () => void;
@@ -34,6 +36,7 @@ interface CanvasToolbarProps {
   onAddNote: () => void;
   onAddZone: () => void;
   onOpenHaModal: () => void;
+  onOpenResetModal: () => void;
   onSave: () => void;
   onExportImage: (format: 'png' | 'svg') => void;
 }
@@ -46,6 +49,7 @@ export function CanvasToolbar({
   onInteractionModeChange,
   isRefreshing,
   isSaving,
+  isResetting,
   onRefreshLive,
   onAutoLayout,
   onOpenThirdParty,
@@ -53,6 +57,7 @@ export function CanvasToolbar({
   onAddNote,
   onAddZone,
   onOpenHaModal,
+  onOpenResetModal,
   onSave,
   onExportImage,
 }: CanvasToolbarProps) {
@@ -202,6 +207,15 @@ export function CanvasToolbar({
               >
                 <Shield size={13} />
                 {t('canvas.manageHa')}
+              </button>
+              <button
+                type="button"
+                onClick={onOpenResetModal}
+                disabled={isResetting || isSaving}
+                className="btn-secondary inline-flex items-center gap-1 text-xs text-red-700 dark:text-red-400 hover:border-red-300 dark:hover:border-red-700 cursor-pointer"
+              >
+                <RotateCcw size={13} />
+                {t('canvas.resetDiagram')}
               </button>
               <button
                 type="button"

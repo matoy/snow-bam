@@ -744,4 +744,168 @@ describe.skipIf(!hasDatabase)('API & PostgreSQL Integration Tests', () => {
       headers: { cookie: adminCookie },
     });
   });
+
+  it('previews diagram reset without mutating DB and clears Centreon bindings transactionally on Save', async () => {
+    const envsRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/downtimes/environments',
+      headers: { cookie: adminCookie },
+    });
+    expect(envsRes.statusCode).toBe(200);
+    const ecomProd = envsRes.json().find((e: { sysId: string }) => e.sysId === 'bs-ecom-prod');
+    expect(ecomProd).toBeDefined();
+    const envId = ecomProd.id as string;
+
+    const initialRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/environments/${envId}/diagram`,
+      headers: { cookie: adminCookie },
+    });
+    expect(initialRes.statusCode).toBe(200);
+    const initial = initialRes.json();
+    const firstNode = initial.nodes[0];
+    expect(firstNode).toBeDefined();
+
+    // Customize diagram: annotation + manual edge + custom Centreon binding
+    const saveCustom = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/environments/${envId}/diagram`,
+      headers: { cookie: adminCookie },
+      payload: {
+        nodes: initial.nodes.map((n: Record<string, unknown>) => ({
+          nodeKey: n.nodeKey,
+          label: n.label,
+          subtitle: n.subtitle,
+          description: n.description,
+          source: n.source,
+          cmdbItemId: n.cmdbItemId,
+          customIconKey: n.customIconKey,
+          impact: n.impact,
+          redundancyGroupId: n.redundancyGroupId,
+          positionX: n.positionX,
+          positionY: n.positionY,
+          parentNodeKey: n.parentNodeKey,
+          isSharedOrNetwork: n.isSharedOrNetwork,
+        })),
+        edges:
+          initial.nodes.length >= 2
+            ? [
+                {
+                  sourceNodeKey: initial.nodes[0].nodeKey,
+                  targetNodeKey: initial.nodes[1].nodeKey,
+                  label: 'Manual Test Link',
+                  source: 'manual',
+                  style: 'dashed',
+                },
+              ]
+            : [],
+        suppressedEdges: [],
+        annotations: [
+          {
+            kind: 'note',
+            title: 'Temp Note',
+            content: 'Should disappear on previewReset',
+            color: '#fef08a',
+            positionX: 10,
+            positionY: 20,
+            width: 220,
+            height: 120,
+          },
+        ],
+        redundancyGroups: initial.redundancyGroups,
+      },
+    });
+    expect(saveCustom.statusCode).toBe(200);
+
+    const bindRes = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/environments/${envId}/diagram/nodes/${encodeURIComponent(firstNode.nodeKey)}/binding`,
+      headers: { cookie: adminCookie },
+      payload: {
+        nodeKey: firstNode.nodeKey,
+        mode: 'none',
+        hostId: null,
+        hostName: null,
+        serviceIds: [],
+        serviceNames: [],
+      },
+    });
+    expect(bindRes.statusCode).toBe(200);
+
+    // Preview reset with Centreon bindings reset
+    const previewRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/environments/${envId}/diagram?previewReset=true&resetCentreonBindings=true`,
+      headers: { cookie: adminCookie },
+    });
+    expect(previewRes.statusCode).toBe(200);
+    const preview = previewRes.json();
+    expect(preview.hasLayoutSaved).toBe(false);
+    expect(preview.annotations).toHaveLength(0);
+    expect(preview.edges.filter((e: { source: string }) => e.source === 'manual')).toHaveLength(0);
+    expect(
+      preview.nodes.find((n: { nodeKey: string }) => n.nodeKey === firstNode.nodeKey)?.binding.mode,
+    ).toBe('auto');
+
+    // Normal GET must still return saved customizations untouched
+    const stillSavedRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/environments/${envId}/diagram`,
+      headers: { cookie: adminCookie },
+    });
+    expect(stillSavedRes.statusCode).toBe(200);
+    const stillSaved = stillSavedRes.json();
+    expect(stillSaved.annotations).toHaveLength(1);
+    expect(
+      stillSaved.nodes.find((n: { nodeKey: string }) => n.nodeKey === firstNode.nodeKey)?.binding
+        .mode,
+    ).toBe('none');
+
+    // Save reset with resetCentreonBindings=true -> clears bindings in DB and logs audit metadata
+    const saveReset = await app.inject({
+      method: 'PUT',
+      url: `/api/v1/environments/${envId}/diagram`,
+      headers: { cookie: adminCookie },
+      payload: {
+        nodes: preview.nodes.map((n: Record<string, unknown>) => ({
+          nodeKey: n.nodeKey,
+          label: n.label,
+          subtitle: n.subtitle,
+          description: n.description,
+          source: n.source,
+          cmdbItemId: n.cmdbItemId,
+          customIconKey: n.customIconKey,
+          impact: n.impact,
+          redundancyGroupId: n.redundancyGroupId,
+          positionX: n.positionX,
+          positionY: n.positionY,
+          parentNodeKey: n.parentNodeKey,
+          isSharedOrNetwork: n.isSharedOrNetwork,
+        })),
+        edges: [],
+        suppressedEdges: [],
+        annotations: [],
+        redundancyGroups: preview.redundancyGroups,
+        wasReset: true,
+        resetCentreonBindings: true,
+      },
+    });
+    expect(saveReset.statusCode).toBe(200);
+    const afterSave = saveReset.json();
+    expect(afterSave.annotations).toHaveLength(0);
+    expect(
+      afterSave.nodes.find((n: { nodeKey: string }) => n.nodeKey === firstNode.nodeKey)?.binding
+        .mode,
+    ).toBe('auto');
+
+    const [audit] = await getDb()
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.action, 'diagram.saved'))
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(1);
+    const meta = audit?.metadata as { wasReset?: boolean; resetCentreonBindings?: boolean } | null;
+    expect(meta?.wasReset).toBe(true);
+    expect(meta?.resetCentreonBindings).toBe(true);
+  });
 });

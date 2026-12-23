@@ -162,7 +162,21 @@
     "defaultLinkLabel": "Link",
     "zoneLabel": "Zone",
     "assignComponentsHint": "Assign components in Inspector",
-    "haMinLabel": "min"
+    "haMinLabel": "min",
+    "resetDiagram": "Reset",
+    "resetModalTitle": "Reset environment diagram",
+    "resetModalIntro": "This will reset your local editor view to the clean CMDB state and run Auto Layout:",
+    "resetItemLayout": "Custom positions, node labels, subtitles, descriptions, icons, and impact overrides",
+    "resetItemNodes": "Manually added third-party CMDB CIs and external components",
+    "resetItemEdges": "Manual links and hidden CMDB relations",
+    "resetItemAnnotations": "Notes, zones, custom HA pools, and CMDB HA pool overrides",
+    "resetCentreonLabel": "Also reset Centreon monitoring bindings (back to Auto-match)",
+    "resetCentreonHint": "Leave unchecked to keep manual host/service bindings on components.",
+    "resetLocalNote": "This reset stays local until you click Save Changes. Canceling or leaving the page keeps the saved diagram intact.",
+    "resetConfirmButton": "Reset Diagram",
+    "resetLocalToast": "Diagram reset locally — click Save Changes to persist.",
+    "resetPendingBanner": "Unsaved local reset applied.",
+    "resetPendingBindingsNote": "Centreon bindings will reset to Auto-match on save."
   },
   "downtime": {
     "title": "Schedule Centreon Downtime",

@@ -162,7 +162,21 @@
     "defaultLinkLabel": "Enlace",
     "zoneLabel": "Zona",
     "assignComponentsHint": "Asigne componentes en el inspector",
-    "haMinLabel": "mín."
+    "haMinLabel": "mín.",
+    "resetDiagram": "Restablecer",
+    "resetModalTitle": "Restablecer diagrama de entorno",
+    "resetModalIntro": "Esto restablecerá la vista local del editor al estado puro de la CMDB y aplicará la disposición automática:",
+    "resetItemLayout": "Posiciones, etiquetas, subtítulos, descripciones, iconos e impactos personalizados",
+    "resetItemNodes": "CIs de CMDB de terceros y componentes externos añadidos manualmente",
+    "resetItemEdges": "Enlaces manuales y relaciones de CMDB ocultas",
+    "resetItemAnnotations": "Notas, zonas, pools HA personalizados y ajustes de pools HA de la CMDB",
+    "resetCentreonLabel": "Restablecer también las asociaciones de Centreon (volver a Auto-match)",
+    "resetCentreonHint": "Déjelo desmarcado para conservar las asociaciones manuales de hosts/servicios.",
+    "resetLocalNote": "Este restablecimiento permanece local hasta que haga clic en Guardar cambios. Cancelar o salir de la página conserva el diagrama guardado.",
+    "resetConfirmButton": "Restablecer diagrama",
+    "resetLocalToast": "Diagrama restablecido localmente — haga clic en Guardar cambios para persistir.",
+    "resetPendingBanner": "Restablecimiento local sin guardar.",
+    "resetPendingBindingsNote": "Las asociaciones de Centreon volverán a Auto-match al guardar."
   },
   "downtime": {
     "title": "Programar Downtime en Centreon",

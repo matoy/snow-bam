@@ -91,6 +91,8 @@ const SaveDiagramSchema = z.object({
       cmdbPoolSysId: z.string().nullable().optional(),
     }),
   ),
+  resetCentreonBindings: z.boolean().optional().default(false),
+  wasReset: z.boolean().optional().default(false),
 });
 
 export async function diagramRoutes(app: FastifyInstance): Promise<void> {
@@ -98,14 +100,25 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
     const user = requireAuth(req, reply);
     if (!user) return;
     const { envId } = req.params as { envId: string };
+    const query = req.query as { previewReset?: string; resetCentreonBindings?: string };
+    const previewReset = query.previewReset === 'true' || query.previewReset === '1';
+    const resetCentreonBindings =
+      query.resetCentreonBindings === 'true' || query.resetCentreonBindings === '1';
 
     const resolved = await getEnvironmentAppScope(envId);
     if (!resolved) return reply.code(404).send({ error: 'Environment not found' });
     if (!canReadApp(user, resolved.scope)) {
       return reply.code(403).send({ error: 'Access denied to this environment' });
     }
+    if (previewReset && !canEditApp(user, resolved.scope)) {
+      return reply.code(403).send({ error: 'Edit permission required for this environment' });
+    }
 
-    return buildEnvironmentDiagram(envId, user);
+    return buildEnvironmentDiagram(
+      envId,
+      user,
+      previewReset ? { ignoreSavedCustomizations: true, resetCentreonBindings } : undefined,
+    );
   });
 
   app.put('/api/v1/environments/:envId/diagram', async (req, reply) => {
@@ -225,6 +238,12 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         });
       }
 
+      if (parsed.data.resetCentreonBindings) {
+        await tx
+          .delete(componentCentreonBindings)
+          .where(eq(componentCentreonBindings.environmentItemId, envId));
+      }
+
       await tx
         .insert(environmentDiagrams)
         .values({
@@ -248,6 +267,8 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         nodeCount: parsed.data.nodes.length,
         annotationCount: parsed.data.annotations.length,
         groupCount: parsed.data.redundancyGroups.length,
+        wasReset: parsed.data.wasReset,
+        resetCentreonBindings: parsed.data.resetCentreonBindings,
       },
     });
 

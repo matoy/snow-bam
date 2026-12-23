@@ -31,6 +31,10 @@ interface UseCanvasActionsParams {
   extLabel: string;
   extSubtitle: string;
   extIcon: IconKey;
+  pendingReset: boolean;
+  pendingResetBindings: boolean;
+  onAfterSave: () => void;
+  onAfterPreviewReset: (fresh: EnvironmentDiagramResponse, resetBindings: boolean) => void;
   onAfterAddThirdParty: () => void;
   onAfterAddExternal: () => void;
   onAfterRemoveNode: () => void;
@@ -66,6 +70,8 @@ export function useCanvasActions(params: UseCanvasActionsParams) {
         suppressedCmdbEdges: params.suppressedCmdbEdges,
         annotations: params.annotations,
         groups: params.groups,
+        wasReset: params.pendingReset,
+        resetCentreonBindings: params.pendingResetBindings,
       });
       return apiFetch<EnvironmentDiagramResponse>(`/api/v1/environments/${envId}/diagram`, {
         method: 'PUT',
@@ -74,7 +80,22 @@ export function useCanvasActions(params: UseCanvasActionsParams) {
     },
     onSuccess: (updated) => {
       queryClient.setQueryData(['diagram', envId], updated);
+      params.onAfterSave();
       showToast('success', t('canvas.saved'));
+    },
+    onError: (err) => {
+      showToast('error', err instanceof Error ? err.message : t('common.error'));
+    },
+  });
+
+  const previewResetMutation = useMutation({
+    mutationFn: (resetCentreonBindings: boolean) =>
+      apiFetch<EnvironmentDiagramResponse>(
+        `/api/v1/environments/${envId}/diagram?previewReset=true&resetCentreonBindings=${resetCentreonBindings ? 'true' : 'false'}`,
+      ),
+    onSuccess: (fresh, resetBindings) => {
+      params.onAfterPreviewReset(fresh, resetBindings);
+      showToast('info', t('canvas.resetLocalToast'));
     },
     onError: (err) => {
       showToast('error', err instanceof Error ? err.message : t('common.error'));
@@ -165,6 +186,7 @@ export function useCanvasActions(params: UseCanvasActionsParams) {
   return {
     refreshLiveMutation,
     saveMutation,
+    previewResetMutation,
     addThirdPartyMutation,
     addExternalMutation,
     bindingMutation,

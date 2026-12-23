@@ -162,7 +162,21 @@
     "defaultLinkLabel": "Link",
     "zoneLabel": "Zone",
     "assignComponentsHint": "Komponenten im Inspektor zuweisen",
-    "haMinLabel": "min."
+    "haMinLabel": "min.",
+    "resetDiagram": "Zurücksetzen",
+    "resetModalTitle": "Umgebungsdiagramm zurücksetzen",
+    "resetModalIntro": "Dadurch wird die lokale Editor-Ansicht auf den reinen CMDB-Zustand zurückgesetzt und das Auto-Layout ausgeführt:",
+    "resetItemLayout": "Benutzerdefinierte Positionen, Beschriftungen, Untertitel, Beschreibungen, Symbole und Impact-Einstellungen",
+    "resetItemNodes": "Manuell hinzugefügte Drittanbieter-CMDB-CIs und externe Komponenten",
+    "resetItemEdges": "Manuelle Verbindungen und ausgeblendete CMDB-Relationen",
+    "resetItemAnnotations": "Notizen, Zonen, benutzerdefinierte HA-Pools und Anpassungen an CMDB-HA-Pools",
+    "resetCentreonLabel": "Auch Centreon-Zuordnungen zurücksetzen (zurück auf Auto-Match)",
+    "resetCentreonHint": "Deaktiviert lassen, um manuelle Host-/Service-Zuordnungen beizubehalten.",
+    "resetLocalNote": "Dieses Zurücksetzen bleibt lokal, bis Sie auf Änderungen speichern klicken. Abbrechen oder Verlassen der Seite behält das gespeicherte Diagramm bei.",
+    "resetConfirmButton": "Diagramm zurücksetzen",
+    "resetLocalToast": "Diagramm lokal zurückgesetzt — klicken Sie auf Änderungen speichern, um es zu sichern.",
+    "resetPendingBanner": "Ungespeichertes lokales Zurücksetzen aktiv.",
+    "resetPendingBindingsNote": "Centreon-Zuordnungen werden beim Speichern auf Auto-Match zurückgesetzt."
   },
   "downtime": {
     "title": "Centreon-Downtime planen",

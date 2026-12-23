@@ -166,6 +166,8 @@ export function buildDiagramSavePayload(args: {
   }>;
   annotations: DiagramAnnotation[];
   groups: RedundancyGroup[];
+  resetCentreonBindings?: boolean;
+  wasReset?: boolean;
 }) {
   const { localModels, rfNodes, rfEdges, suppressedCmdbEdges, annotations, groups } = args;
   const nodePositions = new Map(rfNodes.map((n) => [n.id, n.position]));
@@ -224,5 +226,7 @@ export function buildDiagramSavePayload(args: {
           Number.isFinite(measuredH) && measuredH > 0 ? Math.round(measuredH) : (g.height ?? null),
       };
     }),
+    resetCentreonBindings: Boolean(args.resetCentreonBindings),
+    wasReset: Boolean(args.wasReset),
   };
 }
