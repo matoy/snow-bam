@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   packages: write
+  security-events: write
 
 env:
   REGISTRY: ghcr.io
@@ -21,11 +22,17 @@ jobs:
   verify:
     name: Verify Tag via CI Gate
     if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      security-events: write
     uses: ./.github/workflows/ci.yml
 
   publish:
     name: Publish Immutable Image to GHCR
     needs: [verify]
+    permissions:
+      contents: read
+      packages: write
     if: >-
       always() &&
       (
