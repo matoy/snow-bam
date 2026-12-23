@@ -698,4 +698,50 @@ describe.skipIf(!hasDatabase)('API & PostgreSQL Integration Tests', () => {
     expect(updateSched.json().scheduler.serviceNow.intervalValue).toBe(240);
     expect(updateSched.json().scheduler.centreon.intervalValue).toBe(300);
   });
+
+  it('sets Permissions-Policy header and serves backup dry-run preview endpoints', async () => {
+    const h = await app.inject({ method: 'GET', url: '/healthz' });
+    expect(h.headers['permissions-policy']).toContain('camera=()');
+    expect(h.headers['permissions-policy']).toContain('geolocation=()');
+
+    const exported = await app.inject({
+      method: 'GET',
+      url: '/api/v1/admin/db/export?includeSecrets=false',
+      headers: { cookie: adminCookie },
+    });
+    expect(exported.statusCode).toBe(200);
+
+    const previewImport = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/db/import/preview',
+      headers: { cookie: adminCookie, 'content-type': 'application/gzip' },
+      payload: exported.rawPayload,
+    });
+    expect(previewImport.statusCode).toBe(200);
+    expect(previewImport.json().checksumVerified).toBe(true);
+    expect(Array.isArray(previewImport.json().tables)).toBe(true);
+
+    const snap = await app.inject({
+      method: 'POST',
+      url: '/api/v1/admin/db/snapshots',
+      headers: { cookie: adminCookie },
+      payload: { label: 'Preview API Test Snap' },
+    });
+    expect(snap.statusCode).toBe(201);
+    const snapId = snap.json().id as string;
+
+    const previewSnap = await app.inject({
+      method: 'GET',
+      url: `/api/v1/admin/db/snapshots/${snapId}/preview`,
+      headers: { cookie: adminCookie },
+    });
+    expect(previewSnap.statusCode).toBe(200);
+    expect(previewSnap.json().checksumVerified).toBe(true);
+
+    await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/admin/db/snapshots/${snapId}`,
+      headers: { cookie: adminCookie },
+    });
+  });
 });

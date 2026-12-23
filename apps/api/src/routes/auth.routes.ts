@@ -146,80 +146,88 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     };
   });
 
-  app.post('/api/v1/auth/impersonate', async (req, reply) => {
-    const realUser = req.realAuthUser;
-    if (!realUser || !req.sessionId) {
-      return reply.code(401).send({ error: 'Authentication required' });
-    }
-    if (realUser.globalRole !== 'GLOBAL_ADMIN' || realUser.status !== 'ACTIVE') {
-      return reply.code(403).send({ error: 'Global Administrator role required' });
-    }
+  app.post(
+    '/api/v1/auth/impersonate',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const realUser = req.realAuthUser;
+      if (!realUser || !req.sessionId) {
+        return reply.code(401).send({ error: 'Authentication required' });
+      }
+      if (realUser.globalRole !== 'GLOBAL_ADMIN' || realUser.status !== 'ACTIVE') {
+        return reply.code(403).send({ error: 'Global Administrator role required' });
+      }
 
-    const parsed = z.object({ userId: z.string().uuid() }).safeParse(req.body);
-    if (!parsed.success) {
-      return reply.code(400).send({ error: 'Invalid target user ID' });
-    }
-    if (parsed.data.userId === realUser.id) {
-      return reply.code(400).send({ error: 'Cannot impersonate your own account' });
-    }
+      const parsed = z.object({ userId: z.string().uuid() }).safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: 'Invalid target user ID' });
+      }
+      if (parsed.data.userId === realUser.id) {
+        return reply.code(400).send({ error: 'Cannot impersonate your own account' });
+      }
 
-    const targetUser = await hydrateAuthUser(parsed.data.userId);
-    if (!targetUser) {
-      return reply.code(404).send({ error: 'Target user not found' });
-    }
-    if (targetUser.status !== 'ACTIVE' && targetUser.status !== 'INVITED') {
-      return reply.code(400).send({ error: 'Cannot impersonate a disabled account' });
-    }
+      const targetUser = await hydrateAuthUser(parsed.data.userId);
+      if (!targetUser) {
+        return reply.code(404).send({ error: 'Target user not found' });
+      }
+      if (targetUser.status !== 'ACTIVE' && targetUser.status !== 'INVITED') {
+        return reply.code(400).send({ error: 'Cannot impersonate a disabled account' });
+      }
 
-    await setSessionImpersonation(req.sessionId, targetUser.id);
-    await recordAudit({
-      actor: realUser,
-      action: 'auth.impersonation_started',
-      targetType: 'user',
-      targetId: targetUser.id,
-      metadata: {
-        impersonatedBy: realUser.email,
-        impersonatedAs: targetUser.email,
-        targetStatus: targetUser.status,
-      },
-    });
-
-    return {
-      user: {
-        ...targetUser,
-        impersonatedBy: {
-          id: realUser.id,
-          email: realUser.email,
-          displayName: realUser.displayName,
-        },
-      },
-    };
-  });
-
-  app.post('/api/v1/auth/impersonate/stop', async (req, reply) => {
-    const realUser = req.realAuthUser;
-    if (!realUser || !req.sessionId) {
-      return reply.code(401).send({ error: 'Authentication required' });
-    }
-
-    const previousTarget = req.authUser?.impersonatedBy ? req.authUser : null;
-    await setSessionImpersonation(req.sessionId, null);
-
-    if (previousTarget) {
+      await setSessionImpersonation(req.sessionId, targetUser.id);
       await recordAudit({
         actor: realUser,
-        action: 'auth.impersonation_stopped',
+        action: 'auth.impersonation_started',
         targetType: 'user',
-        targetId: previousTarget.id,
+        targetId: targetUser.id,
         metadata: {
           impersonatedBy: realUser.email,
-          impersonatedAs: previousTarget.email,
+          impersonatedAs: targetUser.email,
+          targetStatus: targetUser.status,
         },
       });
-    }
 
-    return { user: realUser };
-  });
+      return {
+        user: {
+          ...targetUser,
+          impersonatedBy: {
+            id: realUser.id,
+            email: realUser.email,
+            displayName: realUser.displayName,
+          },
+        },
+      };
+    },
+  );
+
+  app.post(
+    '/api/v1/auth/impersonate/stop',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const realUser = req.realAuthUser;
+      if (!realUser || !req.sessionId) {
+        return reply.code(401).send({ error: 'Authentication required' });
+      }
+
+      const previousTarget = req.authUser?.impersonatedBy ? req.authUser : null;
+      await setSessionImpersonation(req.sessionId, null);
+
+      if (previousTarget) {
+        await recordAudit({
+          actor: realUser,
+          action: 'auth.impersonation_stopped',
+          targetType: 'user',
+          targetId: previousTarget.id,
+          metadata: {
+            impersonatedBy: realUser.email,
+            impersonatedAs: previousTarget.email,
+          },
+        });
+      }
+
+      return { user: realUser };
+    },
+  );
 
   app.get('/api/v1/auth/oidc/login', async (req, reply) => {
     const oidc = await getOidcConfig();

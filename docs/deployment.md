@@ -31,7 +31,8 @@ Because **zero state is stored on the application filesystem**, backing up Postg
 Under **Admin Settings → Database & Snapshots**:
 
 - Export/import gzip-compressed `.json.gz` (or legacy `.json`) backups validated by strict Zod schemas and **SHA-256 checksums**.
-- Async decompression enforces a **100 MiB anti zip-bomb limit** and the import endpoint allows up to `50 MiB` upload payloads (while regular API routes remain capped at `2 MiB`).
+- **Dry-run restore preview**: before applying any file import or snapshot restore, the UI calls `POST /api/v1/admin/db/import/preview` or `GET /api/v1/admin/db/snapshots/:id/preview` to display checksum verification status, table-by-table row count diffs (`Current / Backup / Delta`), and warnings (excluded secrets, acting admin preservation, large CMDB drops).
+- Async decompression enforces a **100 MiB anti zip-bomb limit** and the import/preview endpoints allow up to `50 MiB` upload payloads (while regular API routes remain capped at `2 MiB`).
 - Restores execute inside a single atomic PostgreSQL transaction, automatically capture a `pre_import` safety snapshot, and preserve the acting Global Admin's active session.
 - Legacy v1 backups without a `checksumSha256` field remain supported.
 

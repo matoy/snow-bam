@@ -47,7 +47,12 @@
     "enabled": "Aktiviert",
     "disabled": "Deaktiviert",
     "test": "Verbindung testen",
-    "actions": "Aktionen"
+    "actions": "Aktionen",
+    "error": "Ein Fehler ist aufgetreten",
+    "yes": "Ja",
+    "no": "Nein",
+    "na": "N/V",
+    "info": "Info"
   },
   "login": {
     "title": "Bei Snow-BAM anmelden",
@@ -144,7 +149,20 @@
     "edgeLabel": "Verbindungsname",
     "edgeStyle": "Linienstil",
     "fitToMembers": "An Mitglieder anpassen",
-    "haPoolAssignHint": "Weisen Sie Komponenten im Inspektor einem Pool zu und klicken Sie auf Änderungen speichern."
+    "haPoolAssignHint": "Weisen Sie Komponenten im Inspektor einem Pool zu und klicken Sie auf Änderungen speichern.",
+    "centreonRefreshed": "Centreon-Status live aktualisiert",
+    "bindingUpdated": "Centreon-Zuordnung aktualisiert",
+    "external": "Extern",
+    "thirdPartyCmdb": "CMDB (Drittanbieter)",
+    "doubleClickToEdit": "Doppelklicken zum Bearbeiten...",
+    "titlePlaceholder": "Titel",
+    "defaultZoneTitle": "Neue Zone (z. B. DMZ / Cloud)",
+    "defaultNoteTitle": "Notiz",
+    "defaultNoteContent": "Architekturnotiz...",
+    "defaultLinkLabel": "Link",
+    "zoneLabel": "Zone",
+    "assignComponentsHint": "Komponenten im Inspektor zuweisen",
+    "haMinLabel": "min."
   },
   "downtime": {
     "title": "Centreon-Downtime planen",
@@ -203,7 +221,19 @@
     "selectMatchedOnly": "Nur CHG-CI",
     "chgCiBadge": "CHG-CI",
     "notifyStakeholdersLabel": "Stakeholders-Mailingliste benachrichtigen",
-    "noStakeholdersConfigured": "Für diesen Business Service ist keine Stakeholders-Mailingliste hinterlegt."
+    "noStakeholdersConfigured": "Für diesen Business Service ist keine Stakeholders-Mailingliste hinterlegt.",
+    "selectEnvPlaceholder": "-- Modellierte Umgebung auswählen --",
+    "commentPlaceholder": "Wartungsbegründung",
+    "maintenanceJustificationFallback": "Geplante Wartung",
+    "safeguardBanner": "Teamübergreifender Schutz aktiv: Beim Anwenden muss die Abstimmung mit dem IT-Owner bestätigt werden ({{owner}}).",
+    "historyColEnv": "Umgebung",
+    "historyColChgMode": "CHG / Modus",
+    "historyColActor": "Akteur",
+    "historyColSafeguard": "Schutz",
+    "historyColNotifications": "Benachrichtigungen",
+    "historyColWhen": "Zeitpunkt",
+    "safeguardConfirmedStatus": "Bestätigt",
+    "applySummary": "{{success}} ({{count}} Ziel(e), Benachrichtigungen: {{status}})"
   },
   "governance": {
     "title": "Governance & RBAC",
@@ -392,7 +422,26 @@
     "cmdbAddRelation": "Beziehung hinzufügen",
     "notifyStakeholders": "Stakeholders-Mailingliste des Business Service benachrichtigen (bei Downtime abwählbar)",
     "stakeholdersField": "Business-Service-Feld für Stakeholders",
-    "cmdbTagPlaceholder": "Eingeben & Enter"
+    "cmdbTagPlaceholder": "Eingeben & Enter",
+    "auditColTimestamp": "Zeitstempel",
+    "auditColActor": "Akteur",
+    "auditColAction": "Aktion",
+    "auditColTarget": "Ziel",
+    "auditSystemActor": "System",
+    "dbColTrigger": "Auslöser",
+    "dbColSize": "Größe",
+    "dbColSecrets": "Geheimnisse",
+    "dbPreviewTitle": "Dry-Run-Vorschau der Wiederherstellung",
+    "dbPreviewLoading": "Unterschied wird berechnet...",
+    "dbPreviewError": "Backup-Vorschau fehlgeschlagen",
+    "dbPreviewExportedAt": "Exportiert am",
+    "dbPreviewChecksumOk": "SHA-256 geprüft",
+    "dbPreviewColTable": "Tabelle",
+    "dbPreviewColCurrent": "Aktuell",
+    "dbPreviewColBackup": "Backup",
+    "dbPreviewColDelta": "Delta",
+    "dbPreviewSecretsIncluded": "Geheimnisse enthalten",
+    "dbPreviewSecretsExcluded": "Geheimnisse ausgeschlossen"
   },
   "impersonation": {
     "button": "Benutzer imitieren",
@@ -402,6 +451,7 @@
     "noUsers": "Keine geeigneten Benutzer gefunden.",
     "start": "Imitieren",
     "exit": "Imitation beenden",
+    "exitFailed": "Imitation konnte nicht beendet werden",
     "banner": "Ansicht als {{name}} ({{email}}) — Rolle: {{role}} · echter Admin: {{admin}}"
   },
   "help": {

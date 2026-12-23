@@ -62,7 +62,7 @@ export function HealthBadge({
       </span>
       {inDowntime && (
         <span
-          className="inline-flex items-center gap-0.5 rounded-full border border-blue-500/30 bg-blue-500/15 text-blue-600 dark:text-blue-300 font-semibold text-[10px] px-1.5 py-0.5"
+          className="inline-flex items-center gap-0.5 rounded-full border border-blue-500/30 bg-blue-500/15 text-blue-700 dark:text-blue-300 font-semibold text-[10px] px-1.5 py-0.5"
           title={t('status.downtime')}
         >
           <Clock size={10} aria-hidden="true" />
@@ -71,7 +71,7 @@ export function HealthBadge({
       )}
       {acknowledged && (
         <span
-          className="inline-flex items-center gap-0.5 rounded-full border border-purple-500/30 bg-purple-500/15 text-purple-600 dark:text-purple-300 font-semibold text-[10px] px-1.5 py-0.5"
+          className="inline-flex items-center gap-0.5 rounded-full border border-purple-500/30 bg-purple-500/15 text-purple-700 dark:text-purple-300 font-semibold text-[10px] px-1.5 py-0.5"
           title={t('status.ack')}
         >
           <ShieldCheck size={10} aria-hidden="true" />

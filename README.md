@@ -13,12 +13,12 @@ All persistent state — sessions, OIDC PKCE states, encrypted secrets, RBAC, CM
 - **Approved CHG Downtimes**: Schedule maintenance windows across modeled environments directly from ServiceNow Change Requests (`change_request`), with safe target previews, mandatory **App Owner coordination safeguard** for non-editors/read-only roles, and configurable notifications.
 - **Configurable Change Notifications**: Master disable toggle, independent ServiceNow IT Owner lookup fields for Business App and Business Service with fallbacks, granular recipient checkboxes (IT Owner, Domain Managers, Team Managers, optional Team Editors, Business Service stakeholders mailing list, static emails), and channels (In-App, SMTP, **Microsoft Graph API M365**, HTTP Webhook).
 - **8-Role Orthogonal RBAC, Entra ID OIDC & Impersonation**: Composable roles with multi-domain & multi-team membership (`GLOBAL_ADMIN`, `GLOBAL_EDITOR`, `GLOBAL_READER`, `DOMAIN_MANAGER`, `DOMAIN_VIEWER`, `TEAM_MANAGER`, `TEAM_EDITOR`, `TEAM_VIEWER`), email pre-provisioning before first SSO login, and audited **Global Admin impersonation** of `ACTIVE` / `INVITED` accounts.
-- **Database Backup, Restore & Snapshots**: Gzip-compressed **PostgreSQL** export/import (`snow-bam-backup` v1) with strict Zod schema validation, **SHA-256 integrity checksums**, async compression with a **100 MiB anti zip-bomb limit**, atomic transactional restore with automatic pre-import safety snapshot, admin session preservation, and configurable recurring snapshots.
+- **Database Backup, Restore & Snapshots**: Gzip-compressed **PostgreSQL** export/import (`snow-bam-backup` v1) with strict Zod schema validation, **SHA-256 integrity checksums**, **dry-run diff preview** before restore/import, async compression with a **100 MiB anti zip-bomb limit**, atomic transactional restore with automatic pre-import safety snapshot, admin session preservation, and configurable recurring snapshots.
 - **Background Auto-Refresh Scheduler**: Live-configurable ServiceNow CMDB auto-sync, Centreon polling, recurring database snapshots, and automatic hourly pruning of expired sessions and OIDC states.
 - **Appearance & Branding**: Preset light/dark themes, custom primary/hover accents, application title, and sanitized custom logo upload (PNG, JPEG, WebP, SVG ≤ 250 KB) stored in PostgreSQL.
 - **Customization & Annotations**: Curated vendor icon catalog (Azure, Cisco, Meraki, VMware, F5, Palo Alto, PostgreSQL, Oracle, MSSQL, MariaDB, VPN, Linux, Windows, External), third-party CMDB CI pinning, external components, sticky notes, colored zones, and PNG/SVG export (`html-to-image` v2).
 - **Multilingual & Accessible**: English (default), French, Spanish, and German UI with automated key-parity tests, Light/Dark themes, global `ErrorBoundary` + accessible `ToastProvider`, and built-in searchable Online Help (`/help` + contextual `?` drawer).
-- **Security & DevSecOps**: AES-256-GCM encrypted write-only secrets, `@fastify/rate-limit`, `@fastify/compress`, targeted `bodyLimit` (2 MiB global / 50 MiB import), CSRF protection (`Sec-Fetch-Site` + `Origin` + `Referer`), hardened non-root `node:26-alpine` `read_only: true` Docker container, GitHub Actions CI (Node 26, Vitest coverage gates, Testing Library, Playwright E2E, Gitleaks with `.gitleaks.toml`, CodeQL, `npm audit`, Trivy FS & Image, Syft SPDX SBOM), grouped Dependabot, and CalVer releases.
+- **Security & DevSecOps**: AES-256-GCM encrypted write-only secrets, `__Host-` HTTPS session cookies, `Permissions-Policy`, immutable asset caching, `@fastify/rate-limit`, `@fastify/compress`, targeted `bodyLimit` (2 MiB global / 50 MiB import & preview), CSRF protection (`Sec-Fetch-Site` + `Origin` + `Referer`), hardened non-root `node:26-alpine` `read_only: true` Docker container, chained GitHub Actions CI → GHCR Release → SSH Deploy with `/readyz` rollback (Node 26, blocking API + Web Vitest coverage gates, Playwright E2E + `axe-core` WCAG 2.1 AA audit, Gitleaks, CodeQL, `npm audit`, Trivy FS & Image, Syft SPDX SBOM), grouped Dependabot, and CalVer releases.
 
 ## Quick Start (Docker Compose)
 
@@ -43,10 +43,10 @@ npm run dev
 ```bash
 npm run format:check
 npm run typecheck
-npm run lint           # ESLint 10 with --max-warnings 0
+npm run lint           # ESLint 10 with --max-warnings 0 (strict React Hooks)
 npm run test           # shared + api + web unit/component/integration tests
-npm run test:coverage  # enforces coverage thresholds on @snow-bam/api
-npm run test:e2e       # 10 Playwright Chromium end-to-end workflows
+npm run test:coverage  # enforces coverage thresholds on @snow-bam/api and @snow-bam/web
+npm run test:e2e       # 11 Playwright Chromium E2E workflows (incl. axe-core AA audit)
 ```
 
 ## Documentation

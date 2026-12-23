@@ -54,17 +54,22 @@ export const userSessions = pgTable(
   (t) => [
     uniqueIndex('user_sessions_token_hash_idx').on(t.tokenHash),
     index('user_sessions_user_id_idx').on(t.userId),
+    index('user_sessions_expires_at_idx').on(t.expiresAt),
   ],
 );
 
-export const oidcAuthStates = pgTable('oidc_auth_states', {
-  state: text('state').primaryKey(),
-  nonce: text('nonce').notNull(),
-  codeVerifier: text('code_verifier').notNull(),
-  redirectTo: text('redirect_to').notNull().default('/'),
-  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const oidcAuthStates = pgTable(
+  'oidc_auth_states',
+  {
+    state: text('state').primaryKey(),
+    nonce: text('nonce').notNull(),
+    codeVerifier: text('code_verifier').notNull(),
+    redirectTo: text('redirect_to').notNull().default('/'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('oidc_auth_states_expires_at_idx').on(t.expiresAt)],
+);
 
 export const appSettings = pgTable('app_settings', {
   key: text('key').primaryKey(),
@@ -251,17 +256,21 @@ export const teamApplications = pgTable(
   (t) => [primaryKey({ columns: [t.teamId, t.appItemId] })],
 );
 
-export const cmdbSyncRuns = pgTable('cmdb_sync_runs', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  scope: text('scope').notNull(), // full | catalog | application | centreon
-  targetId: text('target_id'),
-  status: text('status').notNull(), // running | succeeded | failed
-  itemCount: integer('item_count').notNull().default(0),
-  detailsJson: jsonb('details_json').notNull().default({}),
-  errorMessage: text('error_message'),
-  startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
-  finishedAt: timestamp('finished_at', { withTimezone: true }),
-});
+export const cmdbSyncRuns = pgTable(
+  'cmdb_sync_runs',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    scope: text('scope').notNull(), // full | catalog | application | centreon
+    targetId: text('target_id'),
+    status: text('status').notNull(), // running | succeeded | failed
+    itemCount: integer('item_count').notNull().default(0),
+    detailsJson: jsonb('details_json').notNull().default({}),
+    errorMessage: text('error_message'),
+    startedAt: timestamp('started_at', { withTimezone: true }).defaultNow().notNull(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [index('cmdb_sync_runs_scope_started_idx').on(t.scope, t.startedAt)],
+);
 
 export const centreonStatusCache = pgTable(
   'centreon_status_cache',
@@ -296,21 +305,25 @@ export const environmentDiagrams = pgTable('environment_diagrams', {
   updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const diagramRedundancyGroups = pgTable('diagram_redundancy_groups', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  environmentItemId: uuid('environment_item_id')
-    .notNull()
-    .references(() => cmdbItems.id, { onDelete: 'cascade' }),
-  name: text('name').notNull(),
-  minHealthy: integer('min_healthy').notNull().default(1),
-  color: text('color').notNull().default('#3b82f6'),
-  positionX: doublePrecision('position_x'),
-  positionY: doublePrecision('position_y'),
-  width: doublePrecision('width'),
-  height: doublePrecision('height'),
-  cmdbPoolSysId: text('cmdb_pool_sys_id'),
-  createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const diagramRedundancyGroups = pgTable(
+  'diagram_redundancy_groups',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    environmentItemId: uuid('environment_item_id')
+      .notNull()
+      .references(() => cmdbItems.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    minHealthy: integer('min_healthy').notNull().default(1),
+    color: text('color').notNull().default('#3b82f6'),
+    positionX: doublePrecision('position_x'),
+    positionY: doublePrecision('position_y'),
+    width: doublePrecision('width'),
+    height: doublePrecision('height'),
+    cmdbPoolSysId: text('cmdb_pool_sys_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('diagram_redundancy_groups_env_idx').on(t.environmentItemId)],
+);
 
 export const diagramNodes = pgTable(
   'diagram_nodes',
@@ -358,34 +371,42 @@ export const componentCentreonBindings = pgTable(
   (t) => [uniqueIndex('centreon_binding_env_node_idx').on(t.environmentItemId, t.nodeKey)],
 );
 
-export const diagramEdges = pgTable('diagram_edges', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  environmentItemId: uuid('environment_item_id')
-    .notNull()
-    .references(() => cmdbItems.id, { onDelete: 'cascade' }),
-  sourceNodeKey: text('source_node_key').notNull(),
-  targetNodeKey: text('target_node_key').notNull(),
-  label: text('label'),
-  relationType: text('relation_type'),
-  source: text('source').notNull().default('manual'), // cmdb | manual
-  style: text('style').notNull().default('solid'),
-});
+export const diagramEdges = pgTable(
+  'diagram_edges',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    environmentItemId: uuid('environment_item_id')
+      .notNull()
+      .references(() => cmdbItems.id, { onDelete: 'cascade' }),
+    sourceNodeKey: text('source_node_key').notNull(),
+    targetNodeKey: text('target_node_key').notNull(),
+    label: text('label'),
+    relationType: text('relation_type'),
+    source: text('source').notNull().default('manual'), // cmdb | manual
+    style: text('style').notNull().default('solid'),
+  },
+  (t) => [index('diagram_edges_env_idx').on(t.environmentItemId)],
+);
 
-export const diagramAnnotations = pgTable('diagram_annotations', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  environmentItemId: uuid('environment_item_id')
-    .notNull()
-    .references(() => cmdbItems.id, { onDelete: 'cascade' }),
-  kind: text('kind').notNull(), // note | zone
-  title: text('title'),
-  content: text('content').notNull().default(''),
-  color: text('color').notNull().default('#fef08a'),
-  positionX: doublePrecision('position_x').notNull().default(0),
-  positionY: doublePrecision('position_y').notNull().default(0),
-  width: doublePrecision('width').notNull().default(240),
-  height: doublePrecision('height').notNull().default(140),
-  updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
-});
+export const diagramAnnotations = pgTable(
+  'diagram_annotations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    environmentItemId: uuid('environment_item_id')
+      .notNull()
+      .references(() => cmdbItems.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(), // note | zone
+    title: text('title'),
+    content: text('content').notNull().default(''),
+    color: text('color').notNull().default('#fef08a'),
+    positionX: doublePrecision('position_x').notNull().default(0),
+    positionY: doublePrecision('position_y').notNull().default(0),
+    width: doublePrecision('width').notNull().default(240),
+    height: doublePrecision('height').notNull().default(140),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index('diagram_annotations_env_idx').on(t.environmentItemId)],
+);
 
 export const downtimeExecutions = pgTable(
   'downtime_executions',

@@ -19,6 +19,7 @@ import {
   importDatabaseBackup,
   listDatabaseSnapshots,
   parseDatabaseBackupInput,
+  previewDatabaseBackup,
   type DatabaseBackupTables,
 } from './backup.service.js';
 
@@ -203,5 +204,28 @@ describe.skipIf(!hasDatabase)('backup.service PostgreSQL roundtrip & integrity',
     if (restored.safetySnapshotId) {
       await deleteDatabaseSnapshot(restored.safetySnapshotId);
     }
+  });
+
+  it('computes dry-run restore preview with deltas and warnings', async () => {
+    const backup = await exportDatabaseBackup(false);
+    const preview = await previewDatabaseBackup(backup, actor);
+    expect(preview.checksumVerified).toBe(true);
+    expect(preview.includeSecrets).toBe(false);
+    expect(preview.warnings.some((w) => w.code === 'secrets_excluded')).toBe(true);
+    expect(preview.tables.length).toBeGreaterThanOrEqual(15);
+
+    const userRow = preview.tables.find((t) => t.table === 'users');
+    expect(userRow).toBeDefined();
+    expect(userRow!.delta).toBe(0);
+
+    // Backup missing acting admin triggers admin_preserved warning
+    const noUsersTables: DatabaseBackupTables = { ...backup.tables, users: [] };
+    const noUsersBackup = {
+      ...backup,
+      tables: noUsersTables,
+      checksumSha256: computeBackupChecksum(noUsersTables),
+    };
+    const previewNoAdmin = await previewDatabaseBackup(noUsersBackup, actor);
+    expect(previewNoAdmin.warnings.some((w) => w.code === 'admin_preserved')).toBe(true);
   });
 });

@@ -20,12 +20,12 @@ export function DowntimeHistoryTable({ items }: DowntimeHistoryTableProps) {
         <table className="w-full text-xs text-left">
           <thead className="bg-[var(--bg-subtle)] uppercase text-[var(--text-secondary)]">
             <tr>
-              <th className="px-3 py-2">Environment</th>
-              <th className="px-3 py-2">CHG / Mode</th>
-              <th className="px-3 py-2">Actor</th>
-              <th className="px-3 py-2">Safeguard</th>
-              <th className="px-3 py-2">Notifications</th>
-              <th className="px-3 py-2">When</th>
+              <th className="px-3 py-2">{t('downtime.historyColEnv')}</th>
+              <th className="px-3 py-2">{t('downtime.historyColChgMode')}</th>
+              <th className="px-3 py-2">{t('downtime.historyColActor')}</th>
+              <th className="px-3 py-2">{t('downtime.historyColSafeguard')}</th>
+              <th className="px-3 py-2">{t('downtime.historyColNotifications')}</th>
+              <th className="px-3 py-2">{t('downtime.historyColWhen')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border-color)]">
@@ -34,7 +34,9 @@ export function DowntimeHistoryTable({ items }: DowntimeHistoryTableProps) {
                 <th className="px-3 py-2 font-medium">{h.environmentName}</th>
                 <td className="px-3 py-2">{h.chgNumber ?? h.mode}</td>
                 <td className="px-3 py-2">{h.actorEmail}</td>
-                <td className="px-3 py-2">{h.safeguardConfirmed ? 'Confirmed' : 'N/A'}</td>
+                <td className="px-3 py-2">
+                  {h.safeguardConfirmed ? t('downtime.safeguardConfirmedStatus') : t('common.na')}
+                </td>
                 <td className="px-3 py-2">{h.notificationStatus}</td>
                 <td className="px-3 py-2">{new Date(h.createdAt).toLocaleString()}</td>
               </tr>

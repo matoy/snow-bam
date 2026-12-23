@@ -18,10 +18,10 @@ export function AuditLogsTab({ rows }: AuditLogsTabProps) {
       <table className="w-full text-xs text-left">
         <thead className="bg-[var(--bg-subtle)] uppercase text-[var(--text-secondary)]">
           <tr>
-            <th className="px-4 py-2.5">Timestamp</th>
-            <th className="px-4 py-2.5">Actor</th>
-            <th className="px-4 py-2.5">Action</th>
-            <th className="px-4 py-2.5">Target</th>
+            <th className="px-4 py-2.5">{t('admin.auditColTimestamp')}</th>
+            <th className="px-4 py-2.5">{t('admin.auditColActor')}</th>
+            <th className="px-4 py-2.5">{t('admin.auditColAction')}</th>
+            <th className="px-4 py-2.5">{t('admin.auditColTarget')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-[var(--border-color)]">
@@ -30,7 +30,7 @@ export function AuditLogsTab({ rows }: AuditLogsTabProps) {
               <td className="px-4 py-2 whitespace-nowrap">
                 {new Date(row.createdAt).toLocaleString()}
               </td>
-              <td className="px-4 py-2">{row.actorEmail ?? 'system'}</td>
+              <td className="px-4 py-2">{row.actorEmail ?? t('admin.auditSystemActor')}</td>
               <th className="px-4 py-2 font-mono font-medium">{row.action}</th>
               <td className="px-4 py-2">
                 {row.targetType} {row.targetId ? `(${row.targetId})` : ''}

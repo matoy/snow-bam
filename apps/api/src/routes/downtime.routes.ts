@@ -156,28 +156,32 @@ export async function downtimeRoutes(app: FastifyInstance): Promise<void> {
     return preview;
   });
 
-  app.post('/api/v1/downtimes/execute', async (req, reply) => {
-    const user = requireAuth(req, reply);
-    if (!user) return;
-    if (!canInitiateDowntime(user)) {
-      return reply.code(403).send({ error: 'Not authorized to schedule downtime' });
-    }
+  app.post(
+    '/api/v1/downtimes/execute',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = requireAuth(req, reply);
+      if (!user) return;
+      if (!canInitiateDowntime(user)) {
+        return reply.code(403).send({ error: 'Not authorized to schedule downtime' });
+      }
 
-    const parsed = DowntimeExecuteRequestSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return reply
-        .code(400)
-        .send({ error: 'Invalid downtime request', issues: parsed.error.issues });
-    }
+      const parsed = DowntimeExecuteRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ error: 'Invalid downtime request', issues: parsed.error.issues });
+      }
 
-    try {
-      return await executeEnvironmentDowntime(parsed.data, user);
-    } catch (err) {
-      return reply.code(400).send({
-        error: err instanceof Error ? err.message : 'Failed to schedule downtime',
-      });
-    }
-  });
+      try {
+        return await executeEnvironmentDowntime(parsed.data, user);
+      } catch (err) {
+        return reply.code(400).send({
+          error: err instanceof Error ? err.message : 'Failed to schedule downtime',
+        });
+      }
+    },
+  );
 
   app.get('/api/v1/downtimes/history', async (req, reply) => {
     const user = requireAuth(req, reply);

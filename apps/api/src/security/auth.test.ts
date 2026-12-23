@@ -6,7 +6,13 @@ import { closeDb, getDb } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
 import { oidcAuthStates, userSessions, users } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
-import { pruneExpiredAuthState, verifyCsrfOrigin } from './auth.js';
+import {
+  HOST_SESSION_COOKIE_NAME,
+  SESSION_COOKIE_NAME,
+  getSessionCookieName,
+  pruneExpiredAuthState,
+  verifyCsrfOrigin,
+} from './auth.js';
 
 function createMockReply() {
   let statusCode = 200;
@@ -158,6 +164,11 @@ describe('verifyCsrfOrigin', () => {
       ),
     ).toBe(false);
     expect(malformed.getStatus()).toBe(403);
+  });
+
+  it('uses __Host- cookie prefix over HTTPS and standard name over HTTP', () => {
+    expect(getSessionCookieName('https://snowbam.example.com')).toBe(HOST_SESSION_COOKIE_NAME);
+    expect(getSessionCookieName('http://localhost:8080')).toBe(SESSION_COOKIE_NAME);
   });
 
   it('allows non-browser requests without Origin, Referer, or cross-site Fetch Metadata', () => {

@@ -1,7 +1,16 @@
 import { useState, type ChangeEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Database, Download, RotateCcw, Save, Trash2, Upload } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Database,
+  Download,
+  RotateCcw,
+  Save,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import type { DbSnapshotConfig } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
 import { ModalDialog } from './ModalDialog';
@@ -28,6 +37,15 @@ interface SnapshotSchedulerInfo {
   nextRunAt: string | null;
 }
 
+export interface BackupPreviewData {
+  schemaVersion: number;
+  exportedAt: string;
+  includeSecrets: boolean;
+  checksumVerified: boolean;
+  tables: Array<{ table: string; currentRows: number; backupRows: number; delta: number }>;
+  warnings: Array<{ code: string; message: string }>;
+}
+
 interface Props {
   initialConfig: DbSnapshotConfig;
   schedulerInfo?: SnapshotSchedulerInfo;
@@ -38,6 +56,109 @@ function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function BackupPreviewPanel({
+  loading,
+  error,
+  preview,
+}: {
+  loading: boolean;
+  error: string | null;
+  preview: BackupPreviewData | null;
+}) {
+  const { t } = useTranslation();
+
+  if (loading) {
+    return (
+      <div className="p-3 rounded-lg bg-[var(--bg-subtle)] text-xs text-[var(--text-secondary)]">
+        {t('admin.dbPreviewLoading')}
+      </div>
+    );
+  }
+  if (error) {
+    return (
+      <div
+        role="alert"
+        className="p-3 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical)]/30 text-xs text-[var(--status-critical)]"
+      >
+        {t('admin.dbPreviewError')}: {error}
+      </div>
+    );
+  }
+  if (!preview) return null;
+
+  return (
+    <div className="space-y-3 border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)]/40">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <span className="font-semibold">{t('admin.dbPreviewTitle')}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[var(--text-secondary)]">
+            {t('admin.dbPreviewExportedAt')}: {new Date(preview.exportedAt).toLocaleString()}
+          </span>
+          {preview.checksumVerified && (
+            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[var(--status-ok-bg)] text-[var(--status-ok)] font-medium">
+              <CheckCircle2 size={11} /> {t('admin.dbPreviewChecksumOk')}
+            </span>
+          )}
+          <span className="px-1.5 py-0.5 rounded bg-[var(--bg-subtle)] font-medium">
+            {preview.includeSecrets
+              ? t('admin.dbPreviewSecretsIncluded')
+              : t('admin.dbPreviewSecretsExcluded')}
+          </span>
+        </div>
+      </div>
+
+      {preview.warnings.length > 0 && (
+        <div className="space-y-1">
+          {preview.warnings.map((w) => (
+            <div
+              key={w.code}
+              className="flex items-start gap-1.5 text-[11px] p-2 rounded bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300"
+            >
+              <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+              <span>{w.message}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="max-h-52 overflow-y-auto border border-[var(--border-color)] rounded bg-[var(--bg-surface)]">
+        <table className="w-full text-[11px] text-left">
+          <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] uppercase sticky top-0">
+            <tr>
+              <th className="px-2.5 py-1.5">{t('admin.dbPreviewColTable')}</th>
+              <th className="px-2.5 py-1.5 text-right">{t('admin.dbPreviewColCurrent')}</th>
+              <th className="px-2.5 py-1.5 text-right">{t('admin.dbPreviewColBackup')}</th>
+              <th className="px-2.5 py-1.5 text-right">{t('admin.dbPreviewColDelta')}</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border-color)]">
+            {preview.tables.map((row) => (
+              <tr key={row.table}>
+                <td className="px-2.5 py-1 font-mono">{row.table}</td>
+                <td className="px-2.5 py-1 text-right tabular-nums">{row.currentRows}</td>
+                <td className="px-2.5 py-1 text-right tabular-nums font-medium">
+                  {row.backupRows}
+                </td>
+                <td
+                  className={`px-2.5 py-1 text-right tabular-nums font-semibold ${
+                    row.delta > 0
+                      ? 'text-[var(--status-ok)]'
+                      : row.delta < 0
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {row.delta > 0 ? `+${row.delta}` : row.delta}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }: Props) {
@@ -55,6 +176,9 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
     | null
   >(null);
   const [confirmRestore, setConfirmRestore] = useState<SnapshotRow | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewData, setPreviewData] = useState<BackupPreviewData | null>(null);
 
   if (initialConfig !== prevInitial) {
     setPrevInitial(initialConfig);
@@ -65,6 +189,12 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
     queryKey: ['admin-db-snapshots'],
     queryFn: () => apiFetch<SnapshotRow[]>('/api/v1/admin/db/snapshots'),
   });
+
+  const resetPreview = () => {
+    setPreviewLoading(false);
+    setPreviewError(null);
+    setPreviewData(null);
+  };
 
   const handleSaveConfig = async () => {
     setBusy(true);
@@ -79,7 +209,7 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
       ]);
       onMessage(true, t('admin.dbSnapshotConfigSaved'));
     } catch (err) {
-      onMessage(false, err instanceof Error ? err.message : 'Save failed');
+      onMessage(false, err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -99,7 +229,7 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
       await queryClient.invalidateQueries({ queryKey: ['admin-db-snapshots'] });
       onMessage(true, t('admin.dbSnapshotCreated'));
     } catch (err) {
-      onMessage(false, err instanceof Error ? err.message : 'Snapshot failed');
+      onMessage(false, err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -122,7 +252,48 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
-      onMessage(false, err instanceof Error ? err.message : 'Export failed');
+      onMessage(false, err instanceof Error ? err.message : t('common.error'));
+    }
+  };
+
+  const loadImportPreview = async (
+    candidate:
+      | { name: string; kind: 'gzip'; bytes: Uint8Array<ArrayBuffer> }
+      | { name: string; kind: 'json'; payload: unknown },
+  ) => {
+    setPreviewLoading(true);
+    setPreviewError(null);
+    setPreviewData(null);
+    try {
+      if (candidate.kind === 'gzip') {
+        const resp = await fetch('/api/v1/admin/db/import/preview', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/gzip' },
+          body: candidate.bytes,
+        });
+        if (!resp.ok) {
+          let errMsg = `Preview failed (HTTP ${resp.status})`;
+          try {
+            const json = (await resp.json()) as { error?: string };
+            if (json.error) errMsg = json.error;
+          } catch {
+            // keep default
+          }
+          throw new Error(errMsg);
+        }
+        setPreviewData((await resp.json()) as BackupPreviewData);
+      } else {
+        const data = await apiFetch<BackupPreviewData>('/api/v1/admin/db/import/preview', {
+          method: 'POST',
+          body: JSON.stringify(candidate.payload),
+        });
+        setPreviewData(data);
+      }
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : t('admin.dbPreviewError'));
+    } finally {
+      setPreviewLoading(false);
     }
   };
 
@@ -134,15 +305,34 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
       const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
-      if (isGzip) {
-        setPendingImport({ name: file.name, kind: 'gzip', bytes });
-        return;
-      }
-      const text = new TextDecoder('utf-8').decode(bytes);
-      const payload = JSON.parse(text) as unknown;
-      setPendingImport({ name: file.name, kind: 'json', payload });
+      const candidate = isGzip
+        ? ({ name: file.name, kind: 'gzip', bytes } as const)
+        : ({
+            name: file.name,
+            kind: 'json',
+            payload: JSON.parse(new TextDecoder('utf-8').decode(bytes)) as unknown,
+          } as const);
+      setPendingImport(candidate);
+      await loadImportPreview(candidate);
     } catch {
       onMessage(false, t('admin.dbImportInvalidJson'));
+    }
+  };
+
+  const openRestoreModal = async (snap: SnapshotRow) => {
+    setConfirmRestore(snap);
+    setPreviewLoading(true);
+    setPreviewError(null);
+    setPreviewData(null);
+    try {
+      const data = await apiFetch<BackupPreviewData>(
+        `/api/v1/admin/db/snapshots/${snap.id}/preview`,
+      );
+      setPreviewData(data);
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : t('admin.dbPreviewError'));
+    } finally {
+      setPreviewLoading(false);
     }
   };
 
@@ -174,10 +364,11 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
         });
       }
       setPendingImport(null);
+      resetPreview();
       await queryClient.invalidateQueries();
       onMessage(true, t('admin.dbImportSuccess'));
     } catch (err) {
-      onMessage(false, err instanceof Error ? err.message : 'Import failed');
+      onMessage(false, err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -188,10 +379,11 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
     try {
       await apiFetch(`/api/v1/admin/db/snapshots/${snap.id}/restore`, { method: 'POST' });
       setConfirmRestore(null);
+      resetPreview();
       await queryClient.invalidateQueries();
       onMessage(true, t('admin.dbImportSuccess'));
     } catch (err) {
-      onMessage(false, err instanceof Error ? err.message : 'Restore failed');
+      onMessage(false, err instanceof Error ? err.message : t('common.error'));
     } finally {
       setBusy(false);
     }
@@ -202,13 +394,12 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
       await apiFetch(`/api/v1/admin/db/snapshots/${id}`, { method: 'DELETE' });
       await queryClient.invalidateQueries({ queryKey: ['admin-db-snapshots'] });
     } catch (err) {
-      onMessage(false, err instanceof Error ? err.message : 'Delete failed');
+      onMessage(false, err instanceof Error ? err.message : t('common.error'));
     }
   };
 
   return (
     <div className="space-y-4">
-      {/* Manual Export / Import */}
       <div className="surface-card p-6 space-y-4">
         <div>
           <h2 className="text-sm font-semibold flex items-center gap-2">
@@ -247,7 +438,6 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
         </div>
       </div>
 
-      {/* Recurring Snapshots Settings */}
       <div className="surface-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -353,7 +543,6 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
           </button>
         </div>
 
-        {/* Snapshots Table */}
         <div
           tabIndex={0}
           role="region"
@@ -365,9 +554,9 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
               <tr>
                 <th className="px-3 py-2">{t('sync.colStarted')}</th>
                 <th className="px-3 py-2">{t('governance.nameLabel')}</th>
-                <th className="px-3 py-2">Trigger</th>
-                <th className="px-3 py-2">Size</th>
-                <th className="px-3 py-2">Secrets</th>
+                <th className="px-3 py-2">{t('admin.dbColTrigger')}</th>
+                <th className="px-3 py-2">{t('admin.dbColSize')}</th>
+                <th className="px-3 py-2">{t('admin.dbColSecrets')}</th>
                 <th className="px-3 py-2 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
@@ -389,7 +578,9 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
                       {snap.trigger}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">{formatBytes(snap.sizeBytes)}</td>
-                    <td className="px-3 py-2">{snap.includeSecrets ? 'Yes' : 'No'}</td>
+                    <td className="px-3 py-2">
+                      {snap.includeSecrets ? t('common.yes') : t('common.no')}
+                    </td>
                     <td className="px-3 py-2 text-right">
                       <div className="inline-flex items-center gap-1.5">
                         <a
@@ -400,7 +591,7 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
                         </a>
                         <button
                           type="button"
-                          onClick={() => setConfirmRestore(snap)}
+                          onClick={() => void openRestoreModal(snap)}
                           className="btn-secondary text-[11px] py-1 px-2 inline-flex items-center gap-1 cursor-pointer"
                         >
                           <RotateCcw size={11} /> {t('admin.dbRestore')}
@@ -423,28 +614,39 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
         </div>
       </div>
 
-      {/* Confirm Import Modal */}
       <ModalDialog
         open={Boolean(pendingImport)}
-        onClose={() => setPendingImport(null)}
+        onClose={() => {
+          setPendingImport(null);
+          resetPreview();
+        }}
         title={t('admin.dbImportConfirmTitle')}
+        maxWidthClass="w-[680px]"
       >
         {pendingImport && (
           <div className="space-y-4 text-sm">
             <p>{t('admin.dbImportConfirmBody', { name: pendingImport.name })}</p>
+            <BackupPreviewPanel
+              loading={previewLoading}
+              error={previewError}
+              preview={previewData}
+            />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setPendingImport(null)}
+                onClick={() => {
+                  setPendingImport(null);
+                  resetPreview();
+                }}
                 className="btn-secondary text-xs cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || previewLoading || Boolean(previewError)}
                 onClick={() => void executeImport()}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
               >
                 {t('admin.dbImport')}
               </button>
@@ -453,28 +655,39 @@ export function DatabaseSettingsTab({ initialConfig, schedulerInfo, onMessage }:
         )}
       </ModalDialog>
 
-      {/* Confirm Restore Modal */}
       <ModalDialog
         open={Boolean(confirmRestore)}
-        onClose={() => setConfirmRestore(null)}
+        onClose={() => {
+          setConfirmRestore(null);
+          resetPreview();
+        }}
         title={t('admin.dbRestoreConfirmTitle')}
+        maxWidthClass="w-[680px]"
       >
         {confirmRestore && (
           <div className="space-y-4 text-sm">
             <p>{t('admin.dbRestoreConfirmBody', { name: confirmRestore.label })}</p>
+            <BackupPreviewPanel
+              loading={previewLoading}
+              error={previewError}
+              preview={previewData}
+            />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmRestore(null)}
+                onClick={() => {
+                  setConfirmRestore(null);
+                  resetPreview();
+                }}
                 className="btn-secondary text-xs cursor-pointer"
               >
                 {t('common.cancel')}
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || previewLoading || Boolean(previewError)}
                 onClick={() => void executeRestore(confirmRestore)}
-                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
               >
                 {t('admin.dbRestore')}
               </button>

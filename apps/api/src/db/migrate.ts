@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
 ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS impersonated_user_id uuid REFERENCES users(id) ON DELETE SET NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS user_sessions_token_hash_idx ON user_sessions (token_hash);
 CREATE INDEX IF NOT EXISTS user_sessions_user_id_idx ON user_sessions (user_id);
+CREATE INDEX IF NOT EXISTS user_sessions_expires_at_idx ON user_sessions (expires_at);
 
 CREATE TABLE IF NOT EXISTS oidc_auth_states (
   state text PRIMARY KEY,
@@ -49,6 +50,7 @@ CREATE TABLE IF NOT EXISTS oidc_auth_states (
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS oidc_auth_states_expires_at_idx ON oidc_auth_states (expires_at);
 
 CREATE TABLE IF NOT EXISTS app_settings (
   key text PRIMARY KEY,
@@ -203,6 +205,7 @@ CREATE TABLE IF NOT EXISTS cmdb_sync_runs (
   finished_at timestamptz
 );
 ALTER TABLE cmdb_sync_runs ADD COLUMN IF NOT EXISTS details_json jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE INDEX IF NOT EXISTS cmdb_sync_runs_scope_started_idx ON cmdb_sync_runs (scope, started_at DESC);
 
 CREATE TABLE IF NOT EXISTS centreon_status_cache (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -247,6 +250,7 @@ ALTER TABLE diagram_redundancy_groups ADD COLUMN IF NOT EXISTS position_y double
 ALTER TABLE diagram_redundancy_groups ADD COLUMN IF NOT EXISTS width double precision;
 ALTER TABLE diagram_redundancy_groups ADD COLUMN IF NOT EXISTS height double precision;
 ALTER TABLE diagram_redundancy_groups ADD COLUMN IF NOT EXISTS cmdb_pool_sys_id text;
+CREATE INDEX IF NOT EXISTS diagram_redundancy_groups_env_idx ON diagram_redundancy_groups (environment_item_id);
 
 CREATE TABLE IF NOT EXISTS diagram_nodes (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -292,6 +296,7 @@ CREATE TABLE IF NOT EXISTS diagram_edges (
   source text NOT NULL DEFAULT 'manual',
   style text NOT NULL DEFAULT 'solid'
 );
+CREATE INDEX IF NOT EXISTS diagram_edges_env_idx ON diagram_edges (environment_item_id);
 
 CREATE TABLE IF NOT EXISTS diagram_annotations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -306,6 +311,7 @@ CREATE TABLE IF NOT EXISTS diagram_annotations (
   height double precision NOT NULL DEFAULT 140,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX IF NOT EXISTS diagram_annotations_env_idx ON diagram_annotations (environment_item_id);
 
 CREATE TABLE IF NOT EXISTS downtime_executions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

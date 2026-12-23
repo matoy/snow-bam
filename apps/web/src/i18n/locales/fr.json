@@ -47,7 +47,12 @@
     "enabled": "Activé",
     "disabled": "Désactivé",
     "test": "Tester la connexion",
-    "actions": "Actions"
+    "actions": "Actions",
+    "error": "Une erreur est survenue",
+    "yes": "Oui",
+    "no": "Non",
+    "na": "N/A",
+    "info": "Info"
   },
   "login": {
     "title": "Connexion à Snow-BAM",
@@ -144,7 +149,20 @@
     "edgeLabel": "Libellé de la liaison",
     "edgeStyle": "Style de trait",
     "fitToMembers": "Ajuster aux membres",
-    "haPoolAssignHint": "Assignez des composants à un pool dans l'inspecteur, puis cliquez sur Enregistrer."
+    "haPoolAssignHint": "Assignez des composants à un pool dans l'inspecteur, puis cliquez sur Enregistrer.",
+    "centreonRefreshed": "Statuts Centreon rafraîchis en direct",
+    "bindingUpdated": "Liaison Centreon mise à jour",
+    "external": "Externe",
+    "thirdPartyCmdb": "CMDB (tiers)",
+    "doubleClickToEdit": "Double-cliquer pour modifier...",
+    "titlePlaceholder": "Titre",
+    "defaultZoneTitle": "Nouvelle zone (ex. DMZ / Cloud)",
+    "defaultNoteTitle": "Note",
+    "defaultNoteContent": "Note d'architecture...",
+    "defaultLinkLabel": "Lien",
+    "zoneLabel": "Zone",
+    "assignComponentsHint": "Assigner des composants dans l'inspecteur",
+    "haMinLabel": "min"
   },
   "downtime": {
     "title": "Planifier un Downtime Centreon",
@@ -203,7 +221,19 @@
     "selectMatchedOnly": "CI du CHG seul",
     "chgCiBadge": "CI du CHG",
     "notifyStakeholdersLabel": "Notifier la mailing list Stakeholders",
-    "noStakeholdersConfigured": "Aucune mailing list Stakeholders renseignée sur ce Business Service."
+    "noStakeholdersConfigured": "Aucune mailing list Stakeholders renseignée sur ce Business Service.",
+    "selectEnvPlaceholder": "-- Sélectionner un environnement modélisé --",
+    "commentPlaceholder": "Justification de la maintenance",
+    "maintenanceJustificationFallback": "Maintenance planifiée",
+    "safeguardBanner": "Garde-fou inter-équipes / lecture seule actif : cliquer sur Appliquer demandera de confirmer la coordination avec l'IT Owner ({{owner}}).",
+    "historyColEnv": "Environnement",
+    "historyColChgMode": "CHG / Mode",
+    "historyColActor": "Acteur",
+    "historyColSafeguard": "Garde-fou",
+    "historyColNotifications": "Notifications",
+    "historyColWhen": "Date",
+    "safeguardConfirmedStatus": "Confirmé",
+    "applySummary": "{{success}} ({{count}} cible(s), notifications : {{status}})"
   },
   "governance": {
     "title": "Gouvernance & RBAC",
@@ -392,7 +422,26 @@
     "cmdbAddRelation": "Ajouter une relation",
     "notifyStakeholders": "Notifier la mailing list Stakeholders du Business Service (décochable lors du downtime)",
     "stakeholdersField": "Champ Stakeholders du Business Service",
-    "cmdbTagPlaceholder": "Saisir puis Entrée"
+    "cmdbTagPlaceholder": "Saisir puis Entrée",
+    "auditColTimestamp": "Horodatage",
+    "auditColActor": "Acteur",
+    "auditColAction": "Action",
+    "auditColTarget": "Cible",
+    "auditSystemActor": "système",
+    "dbColTrigger": "Déclencheur",
+    "dbColSize": "Taille",
+    "dbColSecrets": "Secrets",
+    "dbPreviewTitle": "Prévisualisation avant restauration (dry-run)",
+    "dbPreviewLoading": "Calcul du différentiel...",
+    "dbPreviewError": "Impossible de prévisualiser la sauvegarde",
+    "dbPreviewExportedAt": "Exporté le",
+    "dbPreviewChecksumOk": "SHA-256 vérifié",
+    "dbPreviewColTable": "Table",
+    "dbPreviewColCurrent": "Actuel",
+    "dbPreviewColBackup": "Sauvegarde",
+    "dbPreviewColDelta": "Delta",
+    "dbPreviewSecretsIncluded": "Secrets inclus",
+    "dbPreviewSecretsExcluded": "Secrets exclus"
   },
   "impersonation": {
     "button": "Impersonner un utilisateur",
@@ -402,6 +451,7 @@
     "noUsers": "Aucun utilisateur éligible.",
     "start": "Impersonner",
     "exit": "Quitter l'impersonation",
+    "exitFailed": "Impossible de quitter l'impersonation",
     "banner": "Vue en tant que {{name}} ({{email}}) — rôle : {{role}} · admin réel : {{admin}}"
   },
   "help": {

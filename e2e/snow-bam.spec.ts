@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? 'admin@example.com';
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? 'AdminPassword123!';
@@ -92,7 +93,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     await page.getByRole('button', { name: /Add External/i }).click();
     await page.getByPlaceholder(/Payment SaaS/i).fill('External Fraud API');
     await page.getByRole('dialog').getByRole('button', { name: 'Add' }).click();
-    await expect(page.getByText('External Fraud API')).toBeVisible();
+    await expect(page.getByText('External Fraud API').first()).toBeVisible();
 
     // Add Sticky Note & Zone & Save
     await page.getByRole('button', { name: /Add Note/i }).click();
@@ -102,7 +103,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
 
     // Reload and verify persistence in PostgreSQL
     await page.reload();
-    await expect(page.getByText('External Fraud API')).toBeVisible();
+    await expect(page.getByText('External Fraud API').first()).toBeVisible();
   });
 
   test('Schedule Downtime via approved CHG and verify history & notification bell', async ({
@@ -116,7 +117,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     await expect(page.getByText(/CHG0012345 — Approved/i)).toBeVisible();
 
     await page.getByRole('button', { name: /Apply Downtime/i }).click();
-    await expect(page.getByText(/Downtime applied in Centreon/i)).toBeVisible();
+    await expect(page.getByText(/Downtime applied in Centreon/i).first()).toBeVisible();
   });
 
   test('Online Help Center & Contextual Help Drawer', async ({ page }) => {
@@ -210,18 +211,20 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     const label = 'E2E Test Snapshot';
     await page.getByPlaceholder(/Optional snapshot label/i).fill(label);
     await page.getByRole('button', { name: /Create Snapshot Now/i }).click();
-    await expect(page.getByText(/Database snapshot created/i)).toBeVisible();
+    await expect(page.getByText(/Database snapshot created/i).first()).toBeVisible();
 
     const snapRow = page.locator('tr', { hasText: label }).first();
     await expect(snapRow).toBeVisible();
 
     await snapRow.getByRole('button', { name: /^Restore$/i }).click();
     await expect(page.getByRole('heading', { name: /Confirm Snapshot Restore/i })).toBeVisible();
+    await expect(page.getByText(/Dry-run restore preview/i)).toBeVisible();
+    await expect(page.getByText(/SHA-256 verified/i)).toBeVisible();
     await page
       .getByRole('dialog')
       .getByRole('button', { name: /^Restore$/i })
       .click();
-    await expect(page.getByText(/Database restored successfully/i)).toBeVisible();
+    await expect(page.getByText(/Database restored successfully/i).first()).toBeVisible();
     await expect(page.locator('tr', { hasText: /pre_import/i }).first()).toBeVisible();
   });
 
@@ -235,7 +238,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     const titleInput = page.locator('input[maxlength="48"]');
     await titleInput.fill('Snow-BAM E2E');
     await page.getByRole('button', { name: /^Save$/i }).click();
-    await expect(page.getByText(/Appearance settings saved/i)).toBeVisible();
+    await expect(page.getByText(/Appearance settings saved/i).first()).toBeVisible();
 
     await page.reload();
     await expect(page.locator('header').getByText('Snow-BAM E2E')).toBeVisible();
@@ -244,7 +247,42 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     await page.getByRole('button', { name: /Appearance/i }).click();
     await page.getByRole('button', { name: /Reset defaults/i }).click();
     await page.getByRole('button', { name: /^Save$/i }).click();
-    await expect(page.getByText(/Appearance settings saved/i)).toBeVisible();
+    await expect(page.getByText(/Appearance settings saved/i).first()).toBeVisible();
     await expect(page.locator('header').getByText('Snow-BAM', { exact: true })).toBeVisible();
+  });
+
+  test('WCAG 2.1 AA accessibility audit (axe-core) on core views', async ({ page }) => {
+    const routes = ['/login', '/', '/domains', '/downtime', '/admin'];
+    const assertClean = async (label: string) => {
+      const results = await new AxeBuilder({ page })
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+      const blocking = results.violations.filter(
+        (v) => v.impact === 'critical' || v.impact === 'serious',
+      );
+      expect(
+        blocking,
+        `Accessibility violations on ${label}: ${blocking.map((v) => `${v.id} (${v.impact}): ${v.help}`).join('; ')}`,
+      ).toEqual([]);
+    };
+
+    await page.goto('/login');
+    await expect(page.getByRole('button', { name: /Sign In/i })).toBeVisible();
+    await assertClean(routes[0]!);
+
+    await loginAsAdmin(page);
+    await assertClean('/');
+
+    await page.getByRole('link', { name: 'Domains', exact: true }).click();
+    await expect(page.getByRole('heading', { name: /Domains Overview/i })).toBeVisible();
+    await assertClean('/domains');
+
+    await page.getByRole('link', { name: /Schedule Downtime/i }).click();
+    await expect(page.getByRole('heading', { name: /Schedule Centreon Downtime/i })).toBeVisible();
+    await assertClean('/downtime');
+
+    await page.getByRole('link', { name: /Admin Settings/i }).click();
+    await expect(page.getByRole('heading', { name: /Global Admin Settings/i })).toBeVisible();
+    await assertClean('/admin');
   });
 });

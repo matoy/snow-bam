@@ -68,7 +68,7 @@ export function UpcomingChangesSection({
     if (matchType === 'business_app') {
       return {
         label: t('downtime.matchBusinessApp'),
-        cls: 'bg-blue-500/15 text-blue-600 dark:text-blue-300 border-blue-500/30',
+        cls: 'bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30',
         Icon: Layers,
       };
     }

@@ -173,6 +173,7 @@ export function SyncProgressPanel({
       <div
         className="w-full h-2 rounded-full bg-[var(--bg-subtle)] overflow-hidden"
         role="progressbar"
+        aria-label={t('sync.colProgress')}
         aria-valuenow={percent}
         aria-valuemin={0}
         aria-valuemax={100}

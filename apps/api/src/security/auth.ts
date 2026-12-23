@@ -30,7 +30,18 @@ import { generateOpaqueToken, sha256Hex } from './crypto.js';
 import { getEnv } from '../config.js';
 
 export const SESSION_COOKIE_NAME = 'snow_bam_session';
+export const HOST_SESSION_COOKIE_NAME = '__Host-snow_bam_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000 * 7; // 7 days
+
+export function getSessionCookieName(baseUrl?: string): string {
+  const effectiveBaseUrl = baseUrl ?? getEnv().APP_BASE_URL;
+  return effectiveBaseUrl.startsWith('https://') ? HOST_SESSION_COOKIE_NAME : SESSION_COOKIE_NAME;
+}
+
+function readSessionCookie(req: FastifyRequest): string | undefined {
+  const primary = getSessionCookieName();
+  return req.cookies[primary] ?? req.cookies[SESSION_COOKIE_NAME];
+}
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -114,7 +125,8 @@ export async function createUserSession(
 
   const env = getEnv();
   const isSecure = env.APP_BASE_URL.startsWith('https://');
-  reply.setCookie(SESSION_COOKIE_NAME, rawToken, {
+  const cookieName = getSessionCookieName(env.APP_BASE_URL);
+  reply.setCookie(cookieName, rawToken, {
     path: '/',
     httpOnly: true,
     sameSite: 'lax',
@@ -124,11 +136,13 @@ export async function createUserSession(
 }
 
 export async function destroyUserSession(req: FastifyRequest, reply: FastifyReply): Promise<void> {
-  const rawToken = req.cookies[SESSION_COOKIE_NAME];
+  const rawToken = readSessionCookie(req);
   if (rawToken) {
     const db = getDb();
     await db.delete(userSessions).where(eq(userSessions.tokenHash, sha256Hex(rawToken)));
   }
+  const isSecure = getEnv().APP_BASE_URL.startsWith('https://');
+  reply.clearCookie(HOST_SESSION_COOKIE_NAME, { path: '/', secure: isSecure });
   reply.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
 }
 
@@ -148,7 +162,7 @@ export async function loadSessionHook(req: FastifyRequest): Promise<void> {
   req.realAuthUser = null;
   req.sessionId = null;
 
-  const rawToken = req.cookies[SESSION_COOKIE_NAME];
+  const rawToken = readSessionCookie(req);
   if (!rawToken) return;
 
   const db = getDb();

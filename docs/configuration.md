@@ -13,6 +13,8 @@
 | `DEFAULT_CONNECTOR_MODE`   |     No     | `mock` (default) or `live`                                             |
 | `PORT`                     |     No     | HTTP listen port (default `8080`)                                      |
 
+> When `APP_BASE_URL` starts with `https://`, session cookies automatically use the hardened `__Host-snow_bam_session` prefix (`HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`).
+
 ## Microsoft Entra ID App Registration
 
 1. Create a new **App registration** in Microsoft Entra ID.

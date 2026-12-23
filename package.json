@@ -26,6 +26,7 @@
     "db:migrate": "npm run db:migrate --workspace=@snow-bam/api"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.52.0",
     "concurrently": "^10.1.0",

@@ -69,6 +69,14 @@ export async function buildApp() {
     },
   );
 
+  app.addHook('onSend', async (_req, reply, payload) => {
+    reply.header(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    );
+    return payload;
+  });
+
   app.addHook('onRequest', async (req, reply) => {
     if (!verifyCsrfOrigin(req, reply)) return;
     await loadSessionHook(req);
@@ -109,11 +117,20 @@ export async function buildApp() {
       root: webDistDir,
       prefix: '/',
       wildcard: false,
+      setHeaders(res, filePath) {
+        const normalized = filePath.replace(/\\/g, '/');
+        if (normalized.includes('/assets/')) {
+          res.header('Cache-Control', 'public, max-age=31536000, immutable');
+        } else if (normalized.endsWith('/index.html')) {
+          res.header('Cache-Control', 'no-cache');
+        }
+      },
     });
     app.setNotFoundHandler(async (req, reply) => {
       if (req.url.startsWith('/api/')) {
         return reply.code(404).send({ error: 'API route not found' });
       }
+      reply.header('Cache-Control', 'no-cache');
       return reply.sendFile('index.html');
     });
   }

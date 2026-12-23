@@ -29,6 +29,7 @@ import {
 } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
 import { useTheme } from '../lib/theme-context';
+import { useToast } from '../lib/toast-context';
 import { changeAppLanguage } from '../i18n';
 import { HELP_TOPICS } from '../data/helpContent';
 import { ModalDialog } from './ModalDialog';
@@ -45,6 +46,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { theme, toggleTheme, branding } = useTheme();
+  const { showToast } = useToast();
   const [notifOpen, setNotifOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [impModalOpen, setImpModalOpen] = useState(false);
@@ -93,7 +95,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
       navigate('/');
     },
     onError: (err) => {
-      window.alert(err instanceof Error ? err.message : 'Failed to exit impersonation');
+      showToast('error', err instanceof Error ? err.message : t('impersonation.exitFailed'));
     },
   });
 
@@ -283,12 +285,19 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
               setHelpOpen(false);
             }}
             className="relative p-2 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-            aria-label={t('nav.notifications')}
+            aria-label={
+              (notifQuery.data?.unreadCount ?? 0) > 0
+                ? `${t('nav.notifications')} (${notifQuery.data?.unreadCount})`
+                : t('nav.notifications')
+            }
             title={t('nav.notifications')}
           >
-            <Bell size={18} />
+            <Bell size={18} aria-hidden="true" />
             {(notifQuery.data?.unreadCount ?? 0) > 0 && (
-              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
+              <span
+                aria-hidden="true"
+                className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center"
+              >
                 {notifQuery.data?.unreadCount}
               </span>
             )}

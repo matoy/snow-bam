@@ -10,10 +10,12 @@ Snow-BAM is a TypeScript monorepo (`npm workspaces`, Node.js 26):
   - `src/connectors/centreon/`: `urls.ts`, `mapper.ts`, `live.ts`, `mock.ts`
   - `src/services/diagram/`: `matching.ts`, `scope.ts`, `health-batch.ts`, `builder.ts`
   - `src/services/sync/`: `progress.ts`, `persistence.ts`, `runner.ts`
+  - `src/routes/admin/`: `system.routes.ts`, `connectors.routes.ts`, `database.routes.ts`
+  - `src/routes/applications/`: `helpers.ts`, `catalog.routes.ts`, `detail.routes.ts`
   - `src/routes/governance/`: `helpers.ts`, `users.routes.ts`, `domains.routes.ts`, `teams.routes.ts`
-- **`apps/web`**: React 19 + Vite 8 (Rolldown vendor `codeSplitting` + `React.lazy` routes) + Tailwind CSS v4 + `@xyflow/react` v13 + `@dagrejs/dagre` v3 + `html-to-image` v2 + `lucide-react` v1 + `i18next` (`en`, `fr`, `es`, `de`) + TanStack Query + global `ErrorBoundary` & accessible `ToastProvider`.
-  - Feature modules: `src/features/admin/`, `src/features/canvas/`, `src/features/downtime/`, `src/features/governance/`
-- **`e2e`**: Playwright Chromium browser end-to-end test suite (10 workflows).
+- **`apps/web`**: React 19 + Vite 8 (Rolldown vendor `codeSplitting` + `React.lazy` routes) + Tailwind CSS v4 + `@xyflow/react` v13 + `@dagrejs/dagre` v3 + `html-to-image` v2 + `lucide-react` v1 + `i18next` (`en`, `fr`, `es`, `de`) + TanStack Query + global `ErrorBoundary` & unified `ToastProvider` (`useToast`).
+  - Feature modules: `src/features/admin/`, `src/features/canvas/` (incl. `buildFlowElements.ts`, `useCanvasActions.ts`), `src/features/catalog/`, `src/features/domains/`, `src/features/downtime/`, `src/features/governance/`
+- **`e2e`**: Playwright Chromium browser end-to-end test suite (11 workflows, including `@axe-core/playwright` WCAG 2.1 AA audit).
 
 ## Zero Filesystem Persistence
 
@@ -22,13 +24,17 @@ All state is persisted in PostgreSQL (`user_sessions`, `oidc_auth_states`, `app_
 ## Security Hardening
 
 - **Secrets & Encryption**: Only bootstrap parameters (`DATABASE_URL`, `APP_ENCRYPTION_KEY`, `SESSION_SECRET`, `APP_BASE_URL`, initial break-glass admin credentials) are supplied via environment variables. All connector, OIDC, SMTP, Microsoft Graph, and webhook secrets are encrypted in PostgreSQL using **AES-256-GCM** with random 12-byte IVs and authentication tags. Admin API responses only return masked previews (strictly write-only).
-- **HTTP Protections**:
-  - **Rate-limiting** (`@fastify/rate-limit`, opt-in per sensitive route): `POST /api/v1/auth/login` (25/min), `POST /api/v1/admin/db/import` (10/min), and connector/OIDC/notification test endpoints (20/min).
-  - **Payload Limits**: `2 MiB` global `bodyLimit`, overridden to `50 MiB` solely on `POST /api/v1/admin/db/import`.
+- **HTTP Protections & Caching**:
+  - **Security headers**: Helmet CSP + `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`.
+  - **Static asset caching**: Hashed Vite bundles under `/assets/*` are served with `Cache-Control: public, max-age=31536000, immutable`; `index.html` is served with `Cache-Control: no-cache`.
+  - **HTTPS Session Cookie**: Automatically uses the `__Host-snow_bam_session` prefix (`HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`) when `APP_BASE_URL` uses `https://` (with backward-compatible read fallback).
+  - **Rate-limiting** (`@fastify/rate-limit`, opt-in per sensitive route): `POST /api/v1/auth/login` (25/min), `POST /api/v1/auth/impersonate` & `/stop` (20/min), `POST /api/v1/downtimes/execute` (20/min), `POST /api/v1/admin/db/import` & `/snapshots/:id/restore` (10/min), `POST /api/v1/admin/db/import/preview` & `GET /snapshots/:id/preview` (20/min), and connector/OIDC/notification test endpoints (20/min).
+  - **Payload Limits**: `2 MiB` global `bodyLimit`, overridden to `50 MiB` solely on `POST /api/v1/admin/db/import` and `POST /api/v1/admin/db/import/preview`.
   - **Compression**: `@fastify/compress` enabled for responses ≥ 1 KiB.
   - **CSRF Defense**: State-changing requests reject `Sec-Fetch-Site: cross-site` and validate `Origin` (falling back to `Referer`) against `APP_BASE_URL` and request `Host`.
   - **Session & OIDC State Hygiene**: `hydrateAuthUser` runs user/domain/team lookups in parallel; expired `user_sessions` and `oidc_auth_states` are pruned automatically every hour by the background scheduler.
-- **Backup Integrity**: `snow-bam-backup` v1 exports are validated with strict Zod schemas, include a **SHA-256 checksum** (backwards-compatible with legacy v1 backups without checksum), use async `zlib.gzip`/`gunzip` with a **100 MiB anti zip-bomb limit**, restore atomically inside a single PostgreSQL transaction (no silent conflict skipping), create a pre-import safety snapshot, and preserve the acting Global Admin's active session.
+- **Database Indexes**: Includes dedicated indexes on `user_sessions(expires_at)`, `oidc_auth_states(expires_at)`, `cmdb_sync_runs(scope, started_at DESC)`, `diagram_redundancy_groups(environment_item_id)`, `diagram_edges(environment_item_id)`, and `diagram_annotations(environment_item_id)`.
+- **Backup Integrity & Dry-Run**: `snow-bam-backup` v1 exports are validated with strict Zod schemas, include a **SHA-256 checksum** (backwards-compatible with legacy v1 backups without checksum), support **dry-run diff preview** (`previewDatabaseBackup`), use async `zlib.gzip`/`gunzip` with a **100 MiB anti zip-bomb limit**, restore atomically inside a single PostgreSQL transaction (no silent conflict skipping), create a pre-import safety snapshot, and preserve the acting Global Admin's active session.
 - **Supply Chain & Runtime Image**: `Dockerfile` uses `node:26-alpine` with `apk upgrade --no-cache` and removes `npm`/`corepack`/`yarn` from the runtime stage to eliminate bundled CVE surface.
 
 ## 8-Role Orthogonal RBAC & Impersonation

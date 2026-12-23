@@ -11,6 +11,7 @@ import {
   type TeamRole,
 } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
+import { useToast } from '../lib/toast-context';
 import { DomainSection } from '../features/governance/DomainSection';
 import { GlobalUsersSection } from '../features/governance/GlobalUsersSection';
 import { GovernanceModals } from '../features/governance/GovernanceModals';
@@ -22,6 +23,7 @@ import type {
 
 export function GovernancePage({ user }: { user: AuthUser }) {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const isAdmin = canManageDomains(user);
@@ -63,7 +65,9 @@ export function GovernancePage({ user }: { user: AuthUser }) {
   };
 
   const onError = (err: unknown) => {
-    setErrorMsg(err instanceof Error ? err.message : 'Operation failed');
+    const msg = err instanceof Error ? err.message : t('common.error');
+    setErrorMsg(msg);
+    showToast('error', msg);
   };
 
   const createDomain = useMutation({

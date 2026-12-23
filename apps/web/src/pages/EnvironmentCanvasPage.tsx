@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import {
   Background,
   Controls,
@@ -17,7 +17,6 @@ import {
   type Node,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { toPng, toSvg } from 'html-to-image';
 import type {
   CmdbItemSummary,
   DiagramAnnotation,
@@ -33,13 +32,6 @@ import {
   StickyNoteNode,
   ZoneFrameNode,
 } from '../features/canvas/CanvasNodes';
-
-const canvasNodeTypes = {
-  componentNode: ComponentCardNode,
-  noteNode: StickyNoteNode,
-  zoneNode: ZoneFrameNode,
-  haPoolNode: HaPoolFrameNode,
-};
 import { CanvasToolbar } from '../features/canvas/CanvasToolbar';
 import { ComponentInspector } from '../features/canvas/ComponentInspector';
 import {
@@ -49,6 +41,12 @@ import {
 } from '../features/canvas/CanvasSideInspectors';
 import { CanvasModals } from '../features/canvas/CanvasModals';
 import { applyDagreAutoLayout, computePoolFrame } from '../features/canvas/layout';
+import {
+  buildBaseFlowNodes,
+  buildFlowEdges,
+  buildHaPoolNodes,
+} from '../features/canvas/buildFlowElements';
+import { useCanvasActions } from '../features/canvas/useCanvasActions';
 import type {
   AnnotationNodeData,
   CentreonHostSearchResult,
@@ -56,10 +54,16 @@ import type {
   HaPoolNodeData,
 } from '../features/canvas/types';
 
+const canvasNodeTypes = {
+  componentNode: ComponentCardNode,
+  noteNode: StickyNoteNode,
+  zoneNode: ZoneFrameNode,
+  haPoolNode: HaPoolFrameNode,
+};
+
 export function EnvironmentCanvasPage() {
   const { envId } = useParams<{ envId: string }>();
   const { t } = useTranslation();
-  const queryClient = useQueryClient();
   const flowWrapperRef = useRef<HTMLDivElement>(null);
   const zoneTitleClickIdRef = useRef<string | null>(null);
 
@@ -77,7 +81,6 @@ export function EnvironmentCanvasPage() {
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [interactionMode, setInteractionMode] = useState<'select' | 'pan'>('select');
   const [bulkPoolTarget, setBulkPoolTarget] = useState('');
-  const [saveToast, setSaveToast] = useState<string | null>(null);
 
   const [thirdPartyOpen, setThirdPartyOpen] = useState(false);
   const [thirdPartyQuery, setThirdPartyQuery] = useState('');
@@ -197,84 +200,25 @@ export function EnvironmentCanvasPage() {
       currentNodes: Node[],
       groupHealthList?: EnvironmentDiagramResponse['health']['groups'],
       allowDrag = canEdit,
-    ): Node[] => {
-      const existingById = new Map(currentNodes.map((n) => [n.id, n]));
-      const nonPool = currentNodes.filter((n) => n.type !== 'haPoolNode');
-      const healthById = new Map((groupHealthList ?? []).map((g) => [g.id, g]));
-
-      const poolNodes: Node[] = nextGroups.map((group, idx) => {
-        const members = models.filter((m) => m.redundancyGroupId === group.id);
-        const memberPositions = members.map(
-          (m) => existingById.get(m.nodeKey)?.position ?? { x: m.positionX, y: m.positionY },
-        );
-        const existingPool = existingById.get(`pool-${group.id}`);
-        const autoFrame = computePoolFrame(group, memberPositions, idx);
-
-        const posX =
-          existingPool?.position.x ??
-          (typeof group.positionX === 'number' ? group.positionX : autoFrame.x);
-        const posY =
-          existingPool?.position.y ??
-          (typeof group.positionY === 'number' ? group.positionY : autoFrame.y);
-        const existingW = Number(existingPool?.style?.width);
-        const existingH = Number(existingPool?.style?.height);
-        const width =
-          Number.isFinite(existingW) && existingW > 0
-            ? existingW
-            : typeof group.width === 'number' && group.width > 0
-              ? group.width
-              : autoFrame.width;
-        const height =
-          Number.isFinite(existingH) && existingH > 0
-            ? existingH
-            : typeof group.height === 'number' && group.height > 0
-              ? group.height
-              : autoFrame.height;
-
-        const serverHealth = healthById.get(group.id);
-        const criticalMembers = members.filter((m) => m.impact === 'critical');
-        const healthyFallback = criticalMembers.filter((m) => m.health.status === 'OK').length;
-        const statusFallback =
-          criticalMembers.length === 0
-            ? 'UNMONITORED'
-            : healthyFallback >= group.minHealthy
-              ? healthyFallback < criticalMembers.length
-                ? 'WARNING'
-                : 'OK'
-              : 'CRITICAL';
-        return {
-          id: `pool-${group.id}`,
-          type: 'haPoolNode',
-          position: { x: posX, y: posY },
-          style: { width, height },
-          selected: existingPool?.selected ?? false,
-          draggable: allowDrag,
-          selectable: true,
-          deletable: false,
-          dragHandle: '.ha-pool-interactive',
-          zIndex: 0,
-          data: {
-            group: { ...group, positionX: posX, positionY: posY, width, height },
-            healthyCount: serverHealth?.healthyCount ?? healthyFallback,
-            totalMembers: serverHealth?.totalCriticalMembers ?? criticalMembers.length,
-            status: serverHealth?.status ?? statusFallback,
-            degraded: serverHealth?.degraded ?? false,
-            canEdit: allowDrag,
-            onSelect: selectPoolById,
-            onResizeEnd: (gid, geom) => updateGroupGeometry(gid, geom),
-          } as HaPoolNodeData,
-        };
-      });
-
-      return [...poolNodes, ...nonPool];
-    },
+    ): Node[] =>
+      buildHaPoolNodes(
+        nextGroups,
+        models,
+        currentNodes,
+        groupHealthList,
+        allowDrag,
+        selectPoolById,
+        updateGroupGeometry,
+      ),
     [selectPoolById, updateGroupGeometry, canEdit],
   );
 
-  useEffect(() => {
+  const [prevDiagramData, setPrevDiagramData] = useState<EnvironmentDiagramResponse | undefined>(
+    undefined,
+  );
+  if (diagramQuery.data && diagramQuery.data !== prevDiagramData) {
     const data = diagramQuery.data;
-    if (!data) return;
-
+    setPrevDiagramData(data);
     setLocalModels(data.nodes);
     setAnnotations(data.annotations);
     setGroups(data.redundancyGroups);
@@ -286,55 +230,7 @@ export function EnvironmentCanvasPage() {
       })),
     );
     setInteractionMode(data.canEdit ? 'select' : 'pan');
-
-    const groupNameById = new Map(data.redundancyGroups.map((g) => [g.id, g.name]));
-
-    const baseFlowNodes: Node[] = [
-      ...data.annotations
-        .filter((a) => a.kind === 'zone')
-        .map((a) => ({
-          id: `ann-${a.id}`,
-          type: 'zoneNode',
-          position: { x: a.positionX, y: a.positionY },
-          style: { width: a.width || 400, height: a.height || 260 },
-          dragHandle: '.zone-title-handle',
-          deletable: false,
-          data: {
-            annotation: a,
-            canEdit: data.canEdit,
-            onPatch: updateAnnotationLocal,
-            onTitlePointerDown: markZoneTitlePointerDown,
-          } as AnnotationNodeData,
-          zIndex: -2,
-        })),
-      ...data.nodes.map((n) => ({
-        id: n.nodeKey,
-        type: 'componentNode',
-        position: { x: n.positionX, y: n.positionY },
-        deletable: false,
-        zIndex: 10,
-        data: {
-          model: n,
-          groupName: n.redundancyGroupId ? groupNameById.get(n.redundancyGroupId) : undefined,
-        } as ComponentNodeData,
-      })),
-      ...data.annotations
-        .filter((a) => a.kind === 'note')
-        .map((a) => ({
-          id: `ann-${a.id}`,
-          type: 'noteNode',
-          position: { x: a.positionX, y: a.positionY },
-          style: { width: a.width || 220, height: a.height || 120 },
-          deletable: false,
-          zIndex: 12,
-          data: {
-            annotation: a,
-            canEdit: data.canEdit,
-            onPatch: updateAnnotationLocal,
-          } as AnnotationNodeData,
-        })),
-    ];
-
+    const baseFlowNodes = buildBaseFlowNodes(data, updateAnnotationLocal);
     setRfNodes(
       syncHaPoolNodes(
         data.redundancyGroups,
@@ -344,26 +240,30 @@ export function EnvironmentCanvasPage() {
         data.canEdit,
       ),
     );
-    setRfEdges(
-      data.edges.map((e) => ({
-        id: e.id,
-        source: e.sourceNodeKey,
-        target: e.targetNodeKey,
-        label: e.label ?? undefined,
-        interactionWidth: 20,
-        style: e.style === 'dashed' ? { strokeDasharray: '5 5' } : undefined,
-        animated: e.source === 'manual',
-        data: { source: e.source, relationType: e.relationType },
-      })),
-    );
-  }, [
-    diagramQuery.data,
-    setRfNodes,
-    setRfEdges,
-    updateAnnotationLocal,
-    syncHaPoolNodes,
-    markZoneTitlePointerDown,
-  ]);
+    setRfEdges(buildFlowEdges(data));
+  }
+
+  const actions = useCanvasActions({
+    envId,
+    diagramSysId: diagramQuery.data?.environment.sysId,
+    flowWrapperRef,
+    localModels,
+    rfNodes,
+    rfEdges,
+    suppressedCmdbEdges,
+    annotations,
+    groups,
+    extLabel,
+    extSubtitle,
+    extIcon,
+    onAfterAddThirdParty: () => setThirdPartyOpen(false),
+    onAfterAddExternal: () => {
+      setExternalOpen(false);
+      setExtLabel('');
+      setExtSubtitle('');
+    },
+    onAfterRemoveNode: () => setSelectedNodeKey(null),
+  });
 
   const handleNodesChange = useCallback(
     (changes: Parameters<typeof onNodesChange>[0]) => {
@@ -406,155 +306,6 @@ export function EnvironmentCanvasPage() {
     () => rfNodes.filter((n) => n.selected && n.type === 'componentNode').map((n) => n.id),
     [rfNodes],
   );
-
-  const flashToast = (msg: string) => {
-    setSaveToast(msg);
-    setTimeout(() => setSaveToast(null), 2500);
-  };
-
-  const refreshLiveMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<EnvironmentDiagramResponse>(
-        `/api/v1/environments/${envId}/diagram/refresh-centreon`,
-        { method: 'POST' },
-      ),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['diagram', envId], updated);
-      flashToast('Centreon statuses refreshed live');
-    },
-  });
-
-  const saveMutation = useMutation({
-    mutationFn: async () => {
-      const nodePositions = new Map(rfNodes.map((n) => [n.id, n.position]));
-      const payload = {
-        nodes: localModels.map((n) => {
-          const pos = nodePositions.get(n.nodeKey) ?? { x: n.positionX, y: n.positionY };
-          return {
-            nodeKey: n.nodeKey,
-            label: n.label,
-            subtitle: n.subtitle,
-            description: n.description,
-            source: n.source,
-            cmdbItemId: n.cmdbItemId,
-            customIconKey: n.customIconKey,
-            impact: n.impact,
-            redundancyGroupId: n.redundancyGroupId,
-            positionX: pos.x,
-            positionY: pos.y,
-            parentNodeKey: n.parentNodeKey,
-            isSharedOrNetwork: n.isSharedOrNetwork,
-          };
-        }),
-        edges: rfEdges.map((e) => ({
-          sourceNodeKey: e.source,
-          targetNodeKey: e.target,
-          label: typeof e.label === 'string' ? e.label : null,
-          relationType:
-            (e.data as { relationType?: string | null } | undefined)?.relationType ?? null,
-          source: (e.data as { source?: 'cmdb' | 'manual' } | undefined)?.source ?? 'manual',
-          style: e.style?.strokeDasharray ? 'dashed' : 'solid',
-        })),
-        suppressedEdges: suppressedCmdbEdges,
-        annotations: annotations.map((a) => {
-          const rfNode = rfNodes.find((n) => n.id === `ann-${a.id}`);
-          const pos = rfNode?.position ?? { x: a.positionX, y: a.positionY };
-          const measuredW = rfNode?.measured?.width ?? Number(rfNode?.style?.width);
-          const measuredH = rfNode?.measured?.height ?? Number(rfNode?.style?.height);
-          return {
-            ...a,
-            positionX: pos.x,
-            positionY: pos.y,
-            width: Number.isFinite(measuredW) && measuredW > 0 ? Math.round(measuredW) : a.width,
-            height: Number.isFinite(measuredH) && measuredH > 0 ? Math.round(measuredH) : a.height,
-          };
-        }),
-        redundancyGroups: groups.map((g) => {
-          const rfNode = rfNodes.find((n) => n.id === `pool-${g.id}`);
-          const measuredW = rfNode?.measured?.width ?? Number(rfNode?.style?.width);
-          const measuredH = rfNode?.measured?.height ?? Number(rfNode?.style?.height);
-          return {
-            ...g,
-            positionX: rfNode ? rfNode.position.x : (g.positionX ?? null),
-            positionY: rfNode ? rfNode.position.y : (g.positionY ?? null),
-            width:
-              Number.isFinite(measuredW) && measuredW > 0
-                ? Math.round(measuredW)
-                : (g.width ?? null),
-            height:
-              Number.isFinite(measuredH) && measuredH > 0
-                ? Math.round(measuredH)
-                : (g.height ?? null),
-          };
-        }),
-      };
-      return apiFetch<EnvironmentDiagramResponse>(`/api/v1/environments/${envId}/diagram`, {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
-    },
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['diagram', envId], updated);
-      flashToast(t('canvas.saved'));
-    },
-  });
-
-  const addThirdPartyMutation = useMutation({
-    mutationFn: (sysId: string) =>
-      apiFetch<EnvironmentDiagramResponse>(`/api/v1/environments/${envId}/diagram/third-party-ci`, {
-        method: 'POST',
-        body: JSON.stringify({ sysId }),
-      }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['diagram', envId], updated);
-      setThirdPartyOpen(false);
-    },
-  });
-
-  const addExternalMutation = useMutation({
-    mutationFn: () =>
-      apiFetch<EnvironmentDiagramResponse>(`/api/v1/environments/${envId}/diagram/external`, {
-        method: 'POST',
-        body: JSON.stringify({ label: extLabel, subtitle: extSubtitle, customIconKey: extIcon }),
-      }),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['diagram', envId], updated);
-      setExternalOpen(false);
-      setExtLabel('');
-      setExtSubtitle('');
-    },
-  });
-
-  const bindingMutation = useMutation({
-    mutationFn: (payload: {
-      nodeKey: string;
-      mode: 'auto' | 'host' | 'services' | 'none';
-      hostId: number | null;
-      hostName: string | null;
-      serviceIds: number[];
-      serviceNames: string[];
-    }) =>
-      apiFetch<EnvironmentDiagramResponse>(
-        `/api/v1/environments/${envId}/diagram/nodes/${encodeURIComponent(payload.nodeKey)}/binding`,
-        { method: 'PUT', body: JSON.stringify(payload) },
-      ),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['diagram', envId], updated);
-      flashToast('Centreon binding updated');
-    },
-  });
-
-  const removeNodeMutation = useMutation({
-    mutationFn: (nodeKey: string) =>
-      apiFetch<EnvironmentDiagramResponse>(
-        `/api/v1/environments/${envId}/diagram/nodes/${encodeURIComponent(nodeKey)}`,
-        { method: 'DELETE' },
-      ),
-    onSuccess: (updated) => {
-      queryClient.setQueryData(['diagram', envId], updated);
-      setSelectedNodeKey(null);
-    },
-  });
 
   const resolvePoolConnection = useCallback(
     (source: string, target: string): { poolId: string; componentKey: string } | null => {
@@ -655,7 +406,6 @@ export function EnvironmentCanvasPage() {
       const idSet = new Set(edgeIds);
       const toDelete = rfEdges.filter((e) => idSet.has(e.id));
       if (toDelete.length === 0) return;
-
       const newlySuppressed: Array<{
         sourceNodeKey: string;
         targetNodeKey: string;
@@ -743,7 +493,7 @@ export function EnvironmentCanvasPage() {
         addEdge(
           {
             ...conn,
-            label: 'Link',
+            label: t('canvas.defaultLinkLabel'),
             interactionWidth: 20,
             animated: true,
             data: { source: 'manual' },
@@ -752,15 +502,15 @@ export function EnvironmentCanvasPage() {
         ),
       );
     },
-    [canEdit, resolvePoolConnection, groups, updateLocalNode, setRfEdges],
+    [canEdit, resolvePoolConnection, groups, updateLocalNode, setRfEdges, t],
   );
 
   const addAnnotation = (kind: 'note' | 'zone') => {
     const ann: DiagramAnnotation = {
       id: crypto.randomUUID(),
       kind,
-      title: kind === 'zone' ? 'New Zone (e.g. DMZ / Cloud)' : 'Note',
-      content: kind === 'note' ? 'Architecture note...' : '',
+      title: kind === 'zone' ? t('canvas.defaultZoneTitle') : t('canvas.defaultNoteTitle'),
+      content: kind === 'note' ? t('canvas.defaultNoteContent') : '',
       color: kind === 'zone' ? '#6366f1' : '#fef08a',
       positionX: 80 + annotations.length * 30,
       positionY: 80 + annotations.length * 30,
@@ -813,16 +563,6 @@ export function EnvironmentCanvasPage() {
     setSelectedAnnotationId(ann.id);
   };
 
-  const exportImage = async (format: 'png' | 'svg') => {
-    const el = flowWrapperRef.current;
-    if (!el) return;
-    const dataUrl = format === 'png' ? await toPng(el, { cacheBust: true }) : await toSvg(el);
-    const link = document.createElement('a');
-    link.download = `snow-bam-${diagramQuery.data?.environment.sysId ?? 'diagram'}.${format}`;
-    link.href = dataUrl;
-    link.click();
-  };
-
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-3.5rem)]">
       <CanvasToolbar
@@ -831,27 +571,29 @@ export function EnvironmentCanvasPage() {
         canEdit={canEdit}
         interactionMode={interactionMode}
         onInteractionModeChange={setInteractionMode}
-        isRefreshing={refreshLiveMutation.isPending}
-        isSaving={saveMutation.isPending}
-        onRefreshLive={() => refreshLiveMutation.mutate()}
+        isRefreshing={actions.refreshLiveMutation.isPending}
+        isSaving={actions.saveMutation.isPending}
+        onRefreshLive={() => actions.refreshLiveMutation.mutate()}
         onAutoLayout={() => setRfNodes((prev) => applyDagreAutoLayout(prev, rfEdges))}
         onOpenThirdParty={() => setThirdPartyOpen(true)}
         onOpenExternal={() => setExternalOpen(true)}
         onAddNote={() => addAnnotation('note')}
         onAddZone={() => addAnnotation('zone')}
         onOpenHaModal={() => setHaModalOpen(true)}
-        onSave={() => saveMutation.mutate()}
-        onExportImage={(fmt) => void exportImage(fmt)}
+        onSave={() => actions.saveMutation.mutate()}
+        onExportImage={(fmt) => void actions.exportImage(fmt)}
       />
 
-      {saveToast && (
-        <div className="fixed bottom-4 right-4 z-50 bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-lg">
-          {saveToast}
-        </div>
-      )}
-
       <div className="flex-1 flex relative min-h-[540px]">
-        <div ref={flowWrapperRef} className="flex-1 h-[calc(100vh-8.5rem)] min-h-[500px]">
+        <div
+          ref={flowWrapperRef}
+          className="flex-1 h-[calc(100vh-8.5rem)] min-h-[500px]"
+          onPointerDownCapture={(e) => {
+            const handle = (e.target as HTMLElement | null)?.closest('.zone-title-handle');
+            const nodeEl = handle?.closest('[data-id]') as HTMLElement | null;
+            zoneTitleClickIdRef.current = nodeEl?.getAttribute('data-id') ?? null;
+          }}
+        >
           <ReactFlow
             nodes={rfNodes}
             edges={rfEdges.map((e) => ({
@@ -920,6 +662,7 @@ export function EnvironmentCanvasPage() {
                   <select
                     value={bulkPoolTarget}
                     onChange={(e) => setBulkPoolTarget(e.target.value)}
+                    aria-label={t('canvas.bulkAssignPool')}
                     className="input-field py-1 px-2 text-xs"
                   >
                     <option value="">{t('canvas.noGroup')}</option>
@@ -966,8 +709,8 @@ export function EnvironmentCanvasPage() {
             }}
             bindingServiceIds={bindingServiceIds}
             onBindingServiceIdsChange={setBindingServiceIds}
-            onApplyBinding={(payload) => bindingMutation.mutate(payload)}
-            onRemoveNode={(nodeKey) => removeNodeMutation.mutate(nodeKey)}
+            onApplyBinding={(payload) => actions.bindingMutation.mutate(payload)}
+            onRemoveNode={(nodeKey) => actions.removeNodeMutation.mutate(nodeKey)}
           />
         )}
 
@@ -1037,7 +780,7 @@ export function EnvironmentCanvasPage() {
         thirdPartyQuery={thirdPartyQuery}
         onThirdPartyQueryChange={setThirdPartyQuery}
         ciResults={ciSearchQuery.data ?? []}
-        onAddThirdParty={(sysId) => addThirdPartyMutation.mutate(sysId)}
+        onAddThirdParty={(sysId) => actions.addThirdPartyMutation.mutate(sysId)}
         externalOpen={externalOpen}
         onCloseExternal={() => setExternalOpen(false)}
         extLabel={extLabel}
@@ -1046,7 +789,7 @@ export function EnvironmentCanvasPage() {
         onExtSubtitleChange={setExtSubtitle}
         extIcon={extIcon}
         onExtIconChange={setExtIcon}
-        onSubmitExternal={() => addExternalMutation.mutate()}
+        onSubmitExternal={() => actions.addExternalMutation.mutate()}
         haModalOpen={haModalOpen}
         onCloseHaModal={() => setHaModalOpen(false)}
         groups={groups}

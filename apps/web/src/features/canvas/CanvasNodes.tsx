@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Handle, NodeResizer, Position, type Node, type NodeProps } from '@xyflow/react';
 import { ExternalLink, Shield } from 'lucide-react';
 import { VendorIcon } from '../../components/icons/VendorIcons';
@@ -6,6 +7,7 @@ import { HealthBadge } from '../../components/HealthBadge';
 import type { AnnotationNodeData, ComponentNodeData, HaPoolNodeData } from './types';
 
 export function ComponentCardNode({ data, selected }: NodeProps<Node<ComponentNodeData>>) {
+  const { t } = useTranslation();
   const n = data.model;
   const ringColor =
     n.health.status === 'OK'
@@ -32,9 +34,9 @@ export function ComponentCardNode({ data, selected }: NodeProps<Node<ComponentNo
           </div>
           <div className="text-[10px] text-[var(--text-secondary)] truncate">
             {n.source === 'external'
-              ? 'External'
+              ? t('canvas.external')
               : n.source === 'cmdb_third_party'
-                ? 'CMDB (3rd-party)'
+                ? t('canvas.thirdPartyCmdb')
                 : n.subtitle || n.category || n.sysClassName || ''}
           </div>
           {data.groupName && (
@@ -56,7 +58,7 @@ export function ComponentCardNode({ data, selected }: NodeProps<Node<ComponentNo
         <div className="flex items-center gap-1">
           {n.impact === 'informational' && (
             <span className="text-[9px] px-1 rounded bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
-              Info
+              {t('common.info')}
             </span>
           )}
           {n.snowDeepLink && (
@@ -91,6 +93,7 @@ export function ComponentCardNode({ data, selected }: NodeProps<Node<ComponentNo
 }
 
 export function StickyNoteNode({ data, selected }: NodeProps<Node<AnnotationNodeData>>) {
+  const { t } = useTranslation();
   const a = data.annotation;
   const [editing, setEditing] = useState(false);
 
@@ -130,7 +133,7 @@ export function StickyNoteNode({ data, selected }: NodeProps<Node<AnnotationNode
             autoFocus
             value={a.title ?? ''}
             onChange={(e) => data.onPatch?.(a.id, { title: e.target.value })}
-            placeholder="Title"
+            placeholder={t('canvas.titlePlaceholder')}
             className="w-full bg-white/75 rounded px-1.5 py-0.5 font-bold text-xs outline-none border border-slate-400/40"
           />
           <textarea
@@ -147,7 +150,7 @@ export function StickyNoteNode({ data, selected }: NodeProps<Node<AnnotationNode
         <>
           {a.title && <div className="font-bold mb-1 truncate">{a.title}</div>}
           <div className="whitespace-pre-wrap overflow-y-auto flex-1">
-            {a.content || (data.canEdit ? 'Double-click to edit...' : '')}
+            {a.content || (data.canEdit ? t('canvas.doubleClickToEdit') : '')}
           </div>
         </>
       )}
@@ -156,6 +159,7 @@ export function StickyNoteNode({ data, selected }: NodeProps<Node<AnnotationNode
 }
 
 export function ZoneFrameNode({ data, selected }: NodeProps<Node<AnnotationNodeData>>) {
+  const { t } = useTranslation();
   const a = data.annotation;
   return (
     <div
@@ -187,13 +191,14 @@ export function ZoneFrameNode({ data, selected }: NodeProps<Node<AnnotationNodeD
         className="zone-title-handle inline-block text-xs font-bold px-2.5 py-1 rounded text-white shadow-sm cursor-grab active:cursor-grabbing select-none"
         style={{ backgroundColor: a.color || '#6366f1' }}
       >
-        {a.title || 'Zone'}
+        {a.title || t('canvas.zoneLabel')}
       </div>
     </div>
   );
 }
 
 export function HaPoolFrameNode({ data, selected }: NodeProps<Node<HaPoolNodeData>>) {
+  const { t } = useTranslation();
   const { group, healthyCount, totalMembers, status, degraded } = data;
   const accent = group.color || '#3b82f6';
   return (
@@ -245,14 +250,14 @@ export function HaPoolFrameNode({ data, selected }: NodeProps<Node<HaPoolNodeDat
           <Shield size={11} />
           <span className="truncate">{group.name}</span>
           <span className="opacity-85 font-normal">
-            ({healthyCount}/{totalMembers}, min {group.minHealthy})
+            ({healthyCount}/{totalMembers}, {t('canvas.haMinLabel')} {group.minHealthy})
           </span>
         </div>
         <HealthBadge status={status} degraded={degraded} compact />
       </div>
       {totalMembers === 0 && (
         <div className="absolute inset-x-3 bottom-3 text-[11px] text-[var(--text-secondary)] italic">
-          Assign components in Inspector
+          {t('canvas.assignComponentsHint')}
         </div>
       )}
       <Handle

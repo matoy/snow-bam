@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Lock, Settings } from 'lucide-react';
@@ -11,6 +11,7 @@ import type {
   ServiceNowConfig,
 } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
+import { useToast } from '../lib/toast-context';
 import type { SyncRunRecord } from '../components/SyncProgressPanel';
 import { AppearanceSettingsTab } from '../components/AppearanceSettingsTab';
 import { DatabaseSettingsTab } from '../components/DatabaseSettingsTab';
@@ -30,6 +31,7 @@ import {
 
 export function AdminSettingsPage() {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<TabKey>('mode');
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -74,10 +76,13 @@ export function AdminSettingsPage() {
   const [webhookToken, setWebhookToken] = useState('');
   const [extraEmailsText, setExtraEmailsText] = useState('');
   const [policy, setPolicy] = useState<ChangePolicyConfig | null>(null);
+  const [prevSettingsData, setPrevSettingsData] = useState<AdminSettingsResponse | undefined>(
+    undefined,
+  );
 
-  useEffect(() => {
+  if (settingsQuery.data && settingsQuery.data !== prevSettingsData) {
     const d = settingsQuery.data;
-    if (!d) return;
+    setPrevSettingsData(d);
     setMode(d.connectorMode);
     setSnow(d.serviceNow.config);
     setCentreon(d.centreon.config);
@@ -85,9 +90,12 @@ export function AdminSettingsPage() {
     setNotif(d.notifications.config);
     setExtraEmailsText(d.notifications.config.extraStaticRecipients.join(', '));
     setPolicy(d.changePolicy);
-  }, [settingsQuery.data]);
+  }
 
-  const showMsg = (ok: boolean, text: string) => setMessage({ ok, text });
+  const showMsg = (ok: boolean, text: string) => {
+    setMessage({ ok, text });
+    showToast(ok ? 'success' : 'error', text);
+  };
 
   const saveAndReload = async (url: string, body: unknown, okText: string) => {
     setMessage(null);

@@ -1,0 +1,35 @@
+import { useState } from 'react';
+import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ServiceNowConfigSchema, type ServiceNowConfig } from '@snow-bam/shared';
+import '../i18n';
+import { CmdbSchemaEditor } from './CmdbSchemaEditor';
+
+function Harness() {
+  const [snow, setSnow] = useState<ServiceNowConfig>(() => ServiceNowConfigSchema.parse({}));
+  return <CmdbSchemaEditor snow={snow} onChange={setSnow} />;
+}
+
+describe('CmdbSchemaEditor', () => {
+  it('renders default classes and relations, allows adding and resetting', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    expect(screen.getByText(/CMDB Classes/i)).toBeInTheDocument();
+    expect(screen.getByText(/CMDB Relations Between Classes/i)).toBeInTheDocument();
+
+    // LB Pool -> Resource default rule is present with cmdb_ci_cmp_resource
+    expect(screen.getByDisplayValue('LB Pool → Resource')).toBeInTheDocument();
+    expect(screen.getAllByText('cmdb_ci_cmp_resource').length).toBeGreaterThanOrEqual(1);
+
+    // Removed LB Service -> Load Balancer (Hosted on) rule must NOT be present
+    expect(screen.queryByDisplayValue(/LB Service → Load Balancer/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Add Class/i }));
+    await user.click(screen.getByRole('button', { name: /Add Relation/i }));
+    await user.click(screen.getByRole('button', { name: /Reset to Default Schema/i }));
+
+    expect(screen.getByDisplayValue('LB Pool → Resource')).toBeInTheDocument();
+  });
+});

@@ -114,10 +114,14 @@ export function ConnectorModeTab({
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-[var(--text-secondary)] flex-1">
+                <label
+                  htmlFor="snow-interval-minutes"
+                  className="text-[var(--text-secondary)] flex-1"
+                >
                   {t('admin.snowIntervalMinutes')}
                 </label>
                 <NoAutofillInput
+                  id="snow-interval-minutes"
                   name="cfg_snow_scheduler_interval_minutes"
                   type="number"
                   inputMode="numeric"
@@ -147,7 +151,7 @@ export function ConnectorModeTab({
                     : '—'}
                 </div>
                 {systemData?.scheduler.serviceNow.lastError && (
-                  <div className="text-amber-600 dark:text-amber-300">
+                  <div className="text-amber-700 dark:text-amber-300">
                     {systemData.scheduler.serviceNow.lastError}
                   </div>
                 )}
@@ -173,10 +177,14 @@ export function ConnectorModeTab({
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-[var(--text-secondary)] flex-1">
+                <label
+                  htmlFor="centreon-interval-seconds"
+                  className="text-[var(--text-secondary)] flex-1"
+                >
                   {t('admin.centreonIntervalSeconds')}
                 </label>
                 <NoAutofillInput
+                  id="centreon-interval-seconds"
                   name="cfg_centreon_scheduler_interval_seconds"
                   type="number"
                   inputMode="numeric"
@@ -206,7 +214,7 @@ export function ConnectorModeTab({
                     : '—'}
                 </div>
                 {systemData?.scheduler.centreon.lastError && (
-                  <div className="text-amber-600 dark:text-amber-300">
+                  <div className="text-amber-700 dark:text-amber-300">
                     {systemData.scheduler.centreon.lastError}
                   </div>
                 )}

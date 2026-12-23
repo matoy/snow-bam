@@ -13,15 +13,15 @@
   --accent: #4f46e5;
   --accent-hover: #4338ca;
   --accent-soft: #eef2ff;
-  --status-ok: #059669;
+  --status-ok: #047857;
   --status-ok-bg: #ecfdf5;
-  --status-warning: #d97706;
+  --status-warning: #b45309;
   --status-warning-bg: #fffbeb;
-  --status-critical: #dc2626;
+  --status-critical: #b91c1c;
   --status-critical-bg: #fef2f2;
-  --status-unknown: #7c3aed;
+  --status-unknown: #6d28d9;
   --status-unknown-bg: #f5f3ff;
-  --status-unmonitored: #64748b;
+  --status-unmonitored: #475569;
   --status-unmonitored-bg: #f1f5f9;
 }
 

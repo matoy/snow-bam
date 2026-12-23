@@ -20,7 +20,6 @@ export function NoAutofillInput({
     <input
       type={type}
       autoComplete={type === 'password' ? 'new-password' : 'off'}
-      aria-autocomplete="none"
       autoCapitalize="none"
       autoCorrect="off"
       spellCheck={false}

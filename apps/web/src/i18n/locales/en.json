@@ -47,7 +47,12 @@
     "enabled": "Enabled",
     "disabled": "Disabled",
     "test": "Test Connection",
-    "actions": "Actions"
+    "actions": "Actions",
+    "error": "An error occurred",
+    "yes": "Yes",
+    "no": "No",
+    "na": "N/A",
+    "info": "Info"
   },
   "login": {
     "title": "Sign in to Snow-BAM",
@@ -144,7 +149,20 @@
     "edgeLabel": "Link Label",
     "edgeStyle": "Line Style",
     "fitToMembers": "Fit around members",
-    "haPoolAssignHint": "Assign components to a pool in the Inspector Drawer, then click Save Changes."
+    "haPoolAssignHint": "Assign components to a pool in the Inspector Drawer, then click Save Changes.",
+    "centreonRefreshed": "Centreon statuses refreshed live",
+    "bindingUpdated": "Centreon binding updated",
+    "external": "External",
+    "thirdPartyCmdb": "CMDB (3rd-party)",
+    "doubleClickToEdit": "Double-click to edit...",
+    "titlePlaceholder": "Title",
+    "defaultZoneTitle": "New Zone (e.g. DMZ / Cloud)",
+    "defaultNoteTitle": "Note",
+    "defaultNoteContent": "Architecture note...",
+    "defaultLinkLabel": "Link",
+    "zoneLabel": "Zone",
+    "assignComponentsHint": "Assign components in Inspector",
+    "haMinLabel": "min"
   },
   "downtime": {
     "title": "Schedule Centreon Downtime",
@@ -203,7 +221,19 @@
     "selectMatchedOnly": "Matched CI only",
     "chgCiBadge": "CHG CI",
     "notifyStakeholdersLabel": "Notify Stakeholders mailing list",
-    "noStakeholdersConfigured": "No stakeholders mailing list configured on this Business Service."
+    "noStakeholdersConfigured": "No stakeholders mailing list configured on this Business Service.",
+    "selectEnvPlaceholder": "-- Select modeled environment --",
+    "commentPlaceholder": "Maintenance justification",
+    "maintenanceJustificationFallback": "Scheduled maintenance",
+    "safeguardBanner": "Cross-team/read-only safeguard active: clicking Apply Downtime will require confirming coordination with the IT Owner ({{owner}}).",
+    "historyColEnv": "Environment",
+    "historyColChgMode": "CHG / Mode",
+    "historyColActor": "Actor",
+    "historyColSafeguard": "Safeguard",
+    "historyColNotifications": "Notifications",
+    "historyColWhen": "When",
+    "safeguardConfirmedStatus": "Confirmed",
+    "applySummary": "{{success}} ({{count}} target(s), notifications: {{status}})"
   },
   "governance": {
     "title": "Governance & RBAC",
@@ -392,7 +422,26 @@
     "cmdbAddRelation": "Add Relation",
     "notifyStakeholders": "Notify Business Service stakeholders mailing list (toggleable at downtime)",
     "stakeholdersField": "Business Service Stakeholders Field",
-    "cmdbTagPlaceholder": "Type & press Enter"
+    "cmdbTagPlaceholder": "Type & press Enter",
+    "auditColTimestamp": "Timestamp",
+    "auditColActor": "Actor",
+    "auditColAction": "Action",
+    "auditColTarget": "Target",
+    "auditSystemActor": "system",
+    "dbColTrigger": "Trigger",
+    "dbColSize": "Size",
+    "dbColSecrets": "Secrets",
+    "dbPreviewTitle": "Dry-run restore preview",
+    "dbPreviewLoading": "Computing restore diff...",
+    "dbPreviewError": "Unable to preview backup",
+    "dbPreviewExportedAt": "Exported",
+    "dbPreviewChecksumOk": "SHA-256 verified",
+    "dbPreviewColTable": "Table",
+    "dbPreviewColCurrent": "Current",
+    "dbPreviewColBackup": "Backup",
+    "dbPreviewColDelta": "Delta",
+    "dbPreviewSecretsIncluded": "Secrets included",
+    "dbPreviewSecretsExcluded": "Secrets excluded"
   },
   "impersonation": {
     "button": "Impersonate User",
@@ -402,6 +451,7 @@
     "noUsers": "No eligible users found.",
     "start": "Impersonate",
     "exit": "Exit Impersonation",
+    "exitFailed": "Failed to exit impersonation",
     "banner": "Viewing as {{name}} ({{email}}) — role: {{role}} · real admin: {{admin}}"
   },
   "help": {

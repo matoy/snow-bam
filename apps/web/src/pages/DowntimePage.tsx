@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { CalendarClock, ShieldAlert } from 'lucide-react';
 import type { DowntimePreviewResponse, UpcomingChangeItem } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
+import { useToast } from '../lib/toast-context';
 import { UpcomingChangesSection } from '../features/downtime/UpcomingChangesSection';
 import { TargetsAndHostsSection } from '../features/downtime/TargetsAndHostsSection';
 import { DowntimeHistoryTable } from '../features/downtime/DowntimeHistoryTable';
@@ -21,6 +22,7 @@ import {
 
 export function DowntimePage() {
   const { t } = useTranslation();
+  const { showToast } = useToast();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const urlEnvId = searchParams.get('envId') ?? '';
@@ -82,18 +84,25 @@ export function DowntimePage() {
   });
 
   const preview = selectedEnvId ? previewQuery.data : undefined;
+  const syncKey = `${selectedEnvId}|${preview ? '1' : '0'}|${mode}|${chgInfo?.number ?? ''}`;
+  const [prevSyncKey, setPrevSyncKey] = useState<string>('');
+  const [prevPreviewRef, setPrevPreviewRef] = useState<DowntimePreviewResponse | undefined>(
+    undefined,
+  );
 
-  useEffect(() => {
+  if (syncKey !== prevSyncKey || preview !== prevPreviewRef) {
+    setPrevSyncKey(syncKey);
+    setPrevPreviewRef(preview);
     if (!preview) {
       setSelectedKeys([]);
-      return;
+    } else {
+      setSelectedKeys(computeDefaultSelectedKeys(preview, mode, chgInfo));
+      setNotifyStakeholders(Boolean(preview.ownerCoordination.stakeholdersEnabled));
+      if (!preview.manualWindowAllowed && mode === 'manual') {
+        setMode('chg');
+      }
     }
-    setSelectedKeys(computeDefaultSelectedKeys(preview, mode, chgInfo));
-    setNotifyStakeholders(Boolean(preview.ownerCoordination.stakeholdersEnabled));
-    if (!preview.manualWindowAllowed && mode === 'manual') {
-      setMode('chg');
-    }
-  }, [preview, mode, chgInfo]);
+  }
 
   const allEnvs = envsQuery.data ?? [];
 
@@ -144,7 +153,10 @@ export function DowntimePage() {
           chgNumber: mode === 'chg' ? chgNumber.trim().toUpperCase() : undefined,
           startTime: new Date(startTime).toISOString(),
           endTime: new Date(endTime).toISOString(),
-          comment: comment.trim() || chgInfo?.shortDescription || 'Scheduled maintenance',
+          comment:
+            comment.trim() ||
+            chgInfo?.shortDescription ||
+            t('downtime.maintenanceJustificationFallback'),
           selectedNodeKeys: selectedEnvId ? selectedKeys : [],
           extraHostIds: extraHosts.map((h) => h.hostId),
           ownerCoordinationConfirmed: confirmed,
@@ -156,16 +168,21 @@ export function DowntimePage() {
     onSuccess: (res) => {
       setSafeguardOpen(false);
       setSafeguardChecked(false);
-      setFeedback({
-        ok: true,
-        text: `${t('downtime.success')} (${res.appliedCount} target(s), notifications: ${res.notificationStatus})`,
+      const summary = t('downtime.applySummary', {
+        success: t('downtime.success'),
+        count: res.appliedCount,
+        status: res.notificationStatus,
       });
+      setFeedback({ ok: true, text: summary });
+      showToast('success', summary);
       void queryClient.invalidateQueries({ queryKey: ['downtime-history'] });
       void queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
     onError: (err) => {
       setSafeguardOpen(false);
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : 'Execution failed' });
+      const text = err instanceof Error ? err.message : t('common.error');
+      setFeedback({ ok: false, text });
+      showToast('error', text);
     },
   });
 
@@ -296,7 +313,7 @@ export function DowntimePage() {
             }}
             className="input-field w-full"
           >
-            <option value="">-- Select modeled environment --</option>
+            <option value="">{t('downtime.selectEnvPlaceholder')}</option>
             {candidateEnvs.length > 0 ? (
               <>
                 <optgroup label={t('downtime.suggestedEnvs')}>
@@ -342,7 +359,7 @@ export function DowntimePage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label htmlFor="dt-start-time" className="block text-xs font-medium mb-1">
               {t('downtime.startTime')}
               {mode === 'chg' && chgInfo?.startDate && (
                 <span className="ml-1 text-[10px] text-[var(--text-secondary)]">
@@ -351,6 +368,7 @@ export function DowntimePage() {
               )}
             </label>
             <input
+              id="dt-start-time"
               type="datetime-local"
               value={startTime}
               onChange={(e) => setStartTime(e.target.value)}
@@ -358,7 +376,7 @@ export function DowntimePage() {
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label htmlFor="dt-end-time" className="block text-xs font-medium mb-1">
               {t('downtime.endTime')}
               {mode === 'chg' && chgInfo?.endDate && (
                 <span className="ml-1 text-[10px] text-[var(--text-secondary)]">
@@ -367,6 +385,7 @@ export function DowntimePage() {
               )}
             </label>
             <input
+              id="dt-end-time"
               type="datetime-local"
               value={endTime}
               onChange={(e) => setEndTime(e.target.value)}
@@ -376,12 +395,15 @@ export function DowntimePage() {
         </div>
 
         <div>
-          <label className="block text-xs font-medium mb-1">{t('downtime.comment')}</label>
+          <label htmlFor="dt-comment" className="block text-xs font-medium mb-1">
+            {t('downtime.comment')}
+          </label>
           <input
+            id="dt-comment"
             type="text"
             value={comment}
             onChange={(e) => setComment(e.target.value)}
-            placeholder="Maintenance justification"
+            placeholder={t('downtime.commentPlaceholder')}
             className="input-field w-full"
           />
         </div>
@@ -438,9 +460,9 @@ export function DowntimePage() {
           <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs flex items-center gap-2 text-amber-700 dark:text-amber-300">
             <ShieldAlert size={16} className="shrink-0" />
             <span>
-              Cross-team/read-only safeguard active: clicking Apply Downtime will require confirming
-              coordination with the IT Owner (
-              <strong>{preview.ownerCoordination.resolvedItOwnerName ?? 'N/A'}</strong>).
+              {t('downtime.safeguardBanner', {
+                owner: preview.ownerCoordination.resolvedItOwnerName ?? t('common.na'),
+              })}
             </span>
           </div>
         )}
