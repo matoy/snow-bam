@@ -788,7 +788,8 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
       'cmdb_ci_server',
     ]);
     const dbToSrv = schema.relations.find((r) => r.id === 'db-to-server');
-    expect(dbToSrv?.fromClasses).toEqual(['cmdb_ci_server']);
+    expect(dbToSrv?.label).toBe('Database server → Database');
+    expect(dbToSrv?.fromClasses).toEqual(['cmdb_ci_server', 'cmdb_ci_cmp_resource']);
     expect(dbToSrv?.toClasses).toEqual(['cmdb_ci_database']);
     const stackToSw = schema.relations.find((r) => r.id === 'stack-to-switch');
     expect(stackToSw?.fromClasses).toEqual(['cmdb_ci_netgear']);

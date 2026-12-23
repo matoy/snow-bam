@@ -311,11 +311,11 @@ export function createDefaultCmdbSchema(
       },
       {
         id: 'db-to-server',
-        label: 'Server → Hosted Database',
+        label: 'Database server → Database',
         role: 'component_to_component',
         relationType: relations?.dbToServer?.trim() || 'Hosted on::Hosts',
         direction: 'child_to_parent',
-        fromClasses: [serverTable],
+        fromClasses: [serverTable, normalizedCloudPattern],
         toClasses: [dbTable],
         edgeLabel: 'Hosts',
         edgeStyle: 'solid',

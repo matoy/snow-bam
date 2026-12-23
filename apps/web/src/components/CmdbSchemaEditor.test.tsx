@@ -24,6 +24,7 @@ describe('CmdbSchemaEditor', () => {
       screen.getByDisplayValue('Business Service (Environment) → Component'),
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue('LB Pool → Component')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Database server → Database')).toBeInTheDocument();
     expect(screen.getAllByText('cmdb_ci_cmp_resource').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('cmdb_ci_lb_service').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByDisplayValue('5')).toBeInTheDocument();
@@ -36,5 +37,6 @@ describe('CmdbSchemaEditor', () => {
     await user.click(screen.getByRole('button', { name: /Reset to Default Schema/i }));
 
     expect(screen.getByDisplayValue('LB Pool → Component')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Database server → Database')).toBeInTheDocument();
   });
 });
