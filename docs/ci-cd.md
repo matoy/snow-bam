@@ -1,56 +1,75 @@
 # CI/CD & DevSecOps Pipeline
 
-Snow-BAM follows a **Trunk-Based / GitHub Flow** workflow using **GitHub Actions** (Node.js 26, v7 core actions) and **GitHub Container Registry (GHCR)**:
+Snow-BAM uses a **Trunk-Based** workflow with **Build Once, Promote Everywhere** via **GitHub Actions** (Node.js 26, v7 core actions) and **GitHub Container Registry (GHCR)**.
+No Azure credentials are required in GitHub: Azure App Service instances pull public GHCR tags (`:dev` and `:prod`) and are restarted manually by the operator once ready.
 
 ```mermaid
 flowchart LR
-    Issue["Feature Issue"] --> PR["Short-lived PR Branch"]
-    PR --> Quality["Typecheck, ESLint 10 Strict, Prettier"]
-    PR --> Tests["Vitest Coverage Gates (API + Web) + Postgres 16"]
-    PR --> E2E["Playwright Chromium E2E (11 Flows incl. axe-core)"]
-    PR --> Sec["Gitleaks, CodeQL, npm audit, Trivy FS/Image, SBOM"]
-    Quality & Tests & E2E & Sec --> Merge["Merge to main"]
-    Merge --> GHCR["Publish Immutable Image (GHCR, gated by CI)"]
-    GHCR --> Staging["SSH Staging Deploy (/readyz + Auto-Rollback)"]
-    Staging --> Tag["Release Tag v*.*.*"]
-    Tag --> VerifyTag["CI Gate (workflow_call)"]
-    VerifyTag --> Prod["Protected Production Promotion (Auto-Rollback)"]
+    Local["Local: npm run verify:local + docker compose up --build"] --> Push["Push / PR to main"]
+    Push --> CI["ci.yml (Quality, API+Web Coverage, 11 E2E + axe-core, Security)"]
+    CI -->|"100% green on main"| DevImg["publish-dev.yml: Build once → GHCR :sha-XXXX + :dev"]
+    DevImg --> AzDev["Azure App Service Dev (:dev) — manual restart"]
+    DevImg -.->|"Validated in Dev"| Trigger["promote-prod.yml (manual dispatch or tag v*.*.*)"]
+    Trigger --> Validate["Job validate: verify digest & CI=success on exact SHA"]
+    Validate --> Approve["GitHub Environment: production (Required Reviewers)"]
+    Approve --> Promote["Job promote: re-tag WITHOUT rebuild → :prod, :latest, :version + Release"]
+    Promote --> AzProd["Azure App Service Prod (:prod) — manual restart"]
 ```
 
-## Blocking Gates on Every Pull Request (`ci.yml`)
+## Local Pre-Push Workflow
+
+Before pushing to `main` (or opening a short-lived PR):
+
+```bash
+npm run verify:local      # format:check + build shared + typecheck + lint + unit tests
+docker compose up -d --build
+```
+
+- Database integration tests automatically skip when `DATABASE_URL` is unset, so `npm run verify:local` runs fast even without PostgreSQL.
+- When `DATABASE_URL` is set, the full PostgreSQL integration suite runs locally as well.
+
+## Blocking Gates on Every Pull Request & Push (`ci.yml`)
 
 1. **Quality (`quality`)**: Strict TypeScript compilation, ESLint 10 (`--max-warnings 0`, including `react-hooks/set-state-in-effect`), Prettier format check.
 2. **Unit & Integration (`unit-integration`)**: `npm run test:coverage` runs:
    - **`@snow-bam/shared`**: RBAC, Health Roll-up, and Icon Catalog tests.
    - **`@snow-bam/api`**: Unit, connector (mocked ServiceNow & Centreon submodules), security (CSRF, `__Host-` HTTPS cookie, rate-limit, bodyLimit, `Permissions-Policy`, OIDC PKCE), backup/restore (Zod, SHA-256, dry-run preview, zip-bomb guard, atomic rollback), scheduler, notification, and real PostgreSQL 16 integration tests with blocking Vitest v8 coverage thresholds (**lines ≥ 75%**, **statements ≥ 75%**, **functions ≥ 70%**, **branches ≥ 65%**).
-   - **`@snow-bam/web`**: Vitest + `jsdom` + Testing Library component/lib tests (`HealthBadge`, `ModalDialog`, `ErrorBoundary`, `ToastProvider`, `MultiSelectFilter`, `TriStateFilter`, `DatabaseSettingsTab`, `SyncProgressPanel`, `AppearanceSettingsTab`, `UserEmailPicker`, `apiFetch`, `ThemeProvider`) plus automated **4-locale i18n key parity** validation (`en`, `fr`, `es`, `de`), with blocking coverage thresholds (**lines ≥ 55%**, **statements ≥ 55%**, **functions ≥ 50%**, **branches ≥ 45%**).
-3. **Browser E2E (`e2e`)**: Full production build (Vite 8 Rolldown) + Playwright Chromium suite verifying **11 end-to-end workflows**:
-   - Login, dark mode toggle, and 4-language switching
-   - ServiceNow catalog filters & Data Interfaces hidden by default
-   - Level 3 Canvas (HA Degraded mode, live Centreon refresh, external component, note, zone, save & reload persistence)
-   - Approved CHG downtime scheduling & history
-   - Online Help Center & contextual help drawer
-   - Governance & masked admin secrets
-   - Domains overview & navigation
-   - RBAC & Admin Impersonation (`/admin` blocked, App Owner safeguard triggered on `/downtime`, clean exit)
-   - Database Backup & Restore UI (create snapshot, dry-run diff preview, restore, pre-import safety snapshot, session preserved)
-   - Appearance & Branding (title update, reload persistence, reset defaults)
-   - WCAG 2.1 AA accessibility audit via `@axe-core/playwright` (0 `critical`/`serious` violations on Login, Catalog, Domains, Downtime, and Admin Settings)
+   - **`@snow-bam/web`**: Vitest + `jsdom` + Testing Library component/lib tests plus automated **4-locale i18n key parity** validation (`en`, `fr`, `es`, `de`), with blocking coverage thresholds (**lines ≥ 55%**, **statements ≥ 55%**, **functions ≥ 50%**, **branches ≥ 45%**).
+3. **Browser E2E (`e2e`)**: Full production build (Vite 8 Rolldown) + Playwright Chromium suite verifying **11 end-to-end workflows** (including dry-run restore preview and WCAG 2.1 AA accessibility audit via `@axe-core/playwright`).
 4. **Security (`security` + `codeql.yml`)**:
-   - **Gitleaks**: secret detection across git history using `.gitleaks.toml` (allowlisting only deterministic test fixture keys).
+   - **Gitleaks**: secret detection across git history using `.gitleaks.toml`.
    - **CodeQL**: SAST for TypeScript/JavaScript.
    - **`npm audit --audit-level=high`**: dependency vulnerability gate.
    - **Trivy FS & Image**: blocks fixable `HIGH` / `CRITICAL` vulnerabilities against the hardened `node:26-alpine` runtime image.
    - **Syft SBOM**: SPDX JSON artifact uploaded per build.
 
+## Dev Image Publication (`publish-dev.yml`)
+
+- Triggered via `workflow_run` **only after `CI` finishes with `success`** on `main` (also supports manual `workflow_dispatch`).
+- Checks out the exact validated `head_sha`, builds **once**, embeds the full 40-char `org.opencontainers.image.revision` OCI label, and pushes:
+  - `ghcr.io/<owner>/<repo>:sha-<7>` (immutable)
+  - `ghcr.io/<owner>/<repo>:dev` (tracked by Azure App Service **Dev**)
+- Never modifies `:prod` or `:latest`.
+
+## Production Promotion & Release (`promote-prod.yml`)
+
+- Triggered either by **1-click manual dispatch** (`source_tag`, default `dev`; optional `release_version`, default CalVer `vYYYY.MM.DD.HHMM`) or by pushing a Git tag `v*.*.*`.
+- **Job `validate` (before approval)**:
+  - Pulls the source image from GHCR and extracts its immutable `sha256:...` digest and `org.opencontainers.image.revision` commit SHA.
+  - On Git tags `v*.*.*`, verifies the image commit matches the tagged commit.
+  - Queries GitHub Actions API to confirm a completed **successful** `ci.yml` run exists for that exact commit SHA.
+  - Captures the previous `:prod` digest as a rollback reference.
+- **Job `promote` (manual approval gate)**:
+  - Protected by the **`production` GitHub Environment** (_Required reviewers_).
+  - **Re-tags the exact immutable digest without rebuilding** via `docker buildx imagetools create` to `:prod`, `:latest`, and `:<release_version>`.
+  - Creates (or updates) a **GitHub Release** targeting that exact commit with auto-generated release notes, digest, tags, and rollback reference.
+
+### One-Time GitHub Setup
+
+1. Open **Settings → Environments → `production`**.
+2. Enable **Required reviewers** and add your maintainer account(s).
+3. Ensure GHCR package visibility matches your Azure App Service pull configuration (public requires zero registry credentials).
+
 ## Dependency Maintenance (`.github/dependabot.yml`)
 
 Dependabot groups updates into clean PRs for `npm-dependencies` and `github-actions` to minimize churn while staying current with security and framework releases.
-
-## Release & Promotion (`release.yml`)
-
-- **`main` branch (gated)**: `release.yml` is triggered via `workflow_run` **only after `CI` completes with `success`** on `main`, checking out the exact `head_sha` to publish `ghcr.io/<owner>/<repo>:sha-<sha>`, CalVer, and `latest`.
-- **Release tags (`v*.*.*`)**: Invoke `ci.yml` as a reusable blocking `verify` job (`workflow_call`) before publishing immutable version tags and promoting through the protected `production` GitHub Environment.
-- **Automated SSH Deploy & Rollback**: `deploy-staging` and `deploy-production` update `SNOW_BAM_IMAGE` over SSH, execute `docker compose pull snow-bam && docker compose up -d snow-bam`, poll `DEPLOY_HEALTH_URL` (default `http://127.0.0.1:8080/readyz`), and automatically roll back to the previous image tag if readiness fails.
-  - Configure optional environment secrets: `DEPLOY_HOST`, `DEPLOY_SSH_KEY`, `DEPLOY_USER` (default `deploy`), `DEPLOY_KNOWN_HOSTS`, `DEPLOY_PATH` (default `/opt/snow-bam`), `DEPLOY_HEALTH_URL`.
-  - When `DEPLOY_HOST` or `DEPLOY_SSH_KEY` are unset, deployment steps emit a GitHub notice and exit cleanly (`0`).

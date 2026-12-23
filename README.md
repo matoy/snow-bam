@@ -18,7 +18,7 @@ All persistent state — sessions, OIDC PKCE states, encrypted secrets, RBAC, CM
 - **Appearance & Branding**: Preset light/dark themes, custom primary/hover accents, application title, and sanitized custom logo upload (PNG, JPEG, WebP, SVG ≤ 250 KB) stored in PostgreSQL.
 - **Customization & Annotations**: Curated vendor icon catalog (Azure, Cisco, Meraki, VMware, F5, Palo Alto, PostgreSQL, Oracle, MSSQL, MariaDB, VPN, Linux, Windows, External), third-party CMDB CI pinning, external components, sticky notes, colored zones, and PNG/SVG export (`html-to-image` v2).
 - **Multilingual & Accessible**: English (default), French, Spanish, and German UI with automated key-parity tests, Light/Dark themes, global `ErrorBoundary` + accessible `ToastProvider`, and built-in searchable Online Help (`/help` + contextual `?` drawer).
-- **Security & DevSecOps**: AES-256-GCM encrypted write-only secrets, `__Host-` HTTPS session cookies, `Permissions-Policy`, immutable asset caching, `@fastify/rate-limit`, `@fastify/compress`, targeted `bodyLimit` (2 MiB global / 50 MiB import & preview), CSRF protection (`Sec-Fetch-Site` + `Origin` + `Referer`), hardened non-root `node:26-alpine` `read_only: true` Docker container, chained GitHub Actions CI → GHCR Release → SSH Deploy with `/readyz` rollback (Node 26, blocking API + Web Vitest coverage gates, Playwright E2E + `axe-core` WCAG 2.1 AA audit, Gitleaks, CodeQL, `npm audit`, Trivy FS & Image, Syft SPDX SBOM), grouped Dependabot, and CalVer releases.
+- **Security & DevSecOps**: AES-256-GCM encrypted write-only secrets, `__Host-` HTTPS session cookies, `Permissions-Policy`, immutable asset caching, `@fastify/rate-limit`, `@fastify/compress`, targeted `bodyLimit` (2 MiB global / 50 MiB import & preview), CSRF protection (`Sec-Fetch-Site` + `Origin` + `Referer`), hardened non-root `node:26-alpine` `read_only: true` Docker container, Trunk-Based GitHub Actions CI → GHCR `:dev` image (`publish-dev.yml`) → zero-rebuild approved `:prod` promotion & GitHub Release (`promote-prod.yml`) ready for **Azure App Service**, blocking API + Web Vitest coverage gates, Playwright E2E + `axe-core` WCAG 2.1 AA audit, Gitleaks, CodeQL, `npm audit`, Trivy FS & Image, Syft SPDX SBOM, and grouped Dependabot.
 
 ## Quick Start (Docker Compose)
 
@@ -41,6 +41,7 @@ npm run dev
 ## Testing & Quality
 
 ```bash
+npm run verify:local   # pre-push check: format:check + build shared + typecheck + lint + unit tests
 npm run format:check
 npm run typecheck
 npm run lint           # ESLint 10 with --max-warnings 0 (strict React Hooks)
