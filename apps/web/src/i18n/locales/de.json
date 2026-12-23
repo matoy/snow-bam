@@ -413,7 +413,7 @@
     "cmdbSchemaSubtitle": "Konfigurieren Sie ServiceNow-CI-Klassen, Beziehungsregeln, Durchlaufrichtung und Diagrammsichtbarkeit. Mit einem Standardschema vorkonfiguriert.",
     "cmdbResetDefault": "Auf Standardschema zurücksetzen",
     "cmdbMaxDepth": "Max. Durchlauftiefe",
-    "cmdbMaxDepthHint": "Komponentensprünge nach Business Service (3 deckt LB Service → LB Pool → Server → DB ab).",
+    "cmdbMaxDepthHint": "Komponentensprünge nach Business Service (5 deckt LB Service → LB Pool → LB Service → LB Pool → Server → DB ab).",
     "cmdbFlowSummary": "Aktive Beziehungen",
     "cmdbClassesTitle": "CMDB-Klassen",
     "cmdbHaPoolKindHint": "Tipp: Aktivierte Klassen mit Kind „ha_pool“ (und Diagramm aktiviert) werden automatisch als HA-Pools gerendert; Mitglieder folgen den untenstehenden Beziehungsregeln.",

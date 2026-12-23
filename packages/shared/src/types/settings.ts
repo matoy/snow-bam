@@ -79,7 +79,7 @@ export const CmdbHaPoolRuleSchema = z.object({
 export type CmdbHaPoolRule = z.infer<typeof CmdbHaPoolRuleSchema>;
 
 export const CmdbSchemaConfigSchema = z.object({
-  maxTraversalDepth: z.number().int().min(1).max(5).default(3),
+  maxTraversalDepth: z.number().int().min(1).max(5).default(5),
   classes: z.array(CmdbClassRuleSchema).default([]),
   relations: z.array(CmdbRelationRuleSchema).default([]),
   /** Deprecated: kept optional solely for backwards compatibility with previously stored JSON. */
@@ -126,7 +126,7 @@ export function createDefaultCmdbSchema(
     cloudTable.toLowerCase() === 'cmdb_ci_cloud_resource' ? 'cmdb_ci_cmp_resource' : cloudTable;
 
   return {
-    maxTraversalDepth: 3,
+    maxTraversalDepth: 5,
     classes: [
       {
         id: 'vpn',
@@ -316,7 +316,7 @@ export function createDefaultCmdbSchema(
         relationType: 'Depends on::Used by',
         direction: 'parent_to_child',
         fromClasses: ['cmdb_ci_lb_pool'],
-        toClasses: [serverTable, normalizedCloudPattern],
+        toClasses: [serverTable, normalizedCloudPattern, 'cmdb_ci_lb_service'],
         edgeLabel: 'Member',
         edgeStyle: 'dashed',
         enabled: true,

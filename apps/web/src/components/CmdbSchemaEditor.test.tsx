@@ -19,9 +19,11 @@ describe('CmdbSchemaEditor', () => {
     expect(screen.getByText(/CMDB Classes/i)).toBeInTheDocument();
     expect(screen.getByText(/CMDB Relations Between Classes/i)).toBeInTheDocument();
 
-    // LB Pool -> Resource default rule is present with cmdb_ci_cmp_resource
+    // LB Pool -> Resource default rule is present with cmdb_ci_cmp_resource and cmdb_ci_lb_service
     expect(screen.getByDisplayValue('LB Pool → Resource')).toBeInTheDocument();
     expect(screen.getAllByText('cmdb_ci_cmp_resource').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('cmdb_ci_lb_service').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByDisplayValue('5')).toBeInTheDocument();
 
     // Removed LB Service -> Load Balancer (Hosted on) rule must NOT be present
     expect(screen.queryByDisplayValue(/LB Service → Load Balancer/i)).not.toBeInTheDocument();

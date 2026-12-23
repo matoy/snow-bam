@@ -413,7 +413,7 @@
     "cmdbSchemaSubtitle": "Configure ServiceNow CI classes, relationship rules, traversal directions, and diagram visibility. Pre-populated with a ready-to-use default schema.",
     "cmdbResetDefault": "Reset to Default Schema",
     "cmdbMaxDepth": "Max Traversal Depth",
-    "cmdbMaxDepthHint": "Component hops after Business Service (3 covers LB Service → LB Pool → Server → DB).",
+    "cmdbMaxDepthHint": "Component hops after Business Service (5 covers LB Service → LB Pool → LB Service → LB Pool → Server → DB).",
     "cmdbFlowSummary": "Active Relation Summary",
     "cmdbClassesTitle": "CMDB Classes",
     "cmdbHaPoolKindHint": "Tip: Enabled classes with kind \"ha_pool\" (and Diagram checked) automatically render as HA Pools whose members follow the relation rules below.",

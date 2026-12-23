@@ -275,7 +275,7 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
             onChange={(e) =>
               updateSchema({
                 ...schema,
-                maxTraversalDepth: Math.min(5, Math.max(1, Number(e.target.value) || 3)),
+                maxTraversalDepth: Math.min(5, Math.max(1, Number(e.target.value) || 5)),
               })
             }
             className="input-field w-full text-xs"

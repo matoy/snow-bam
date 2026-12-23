@@ -413,7 +413,7 @@
     "cmdbSchemaSubtitle": "Configurez les classes de CI ServiceNow, les règles de relations, le sens de parcours et la visibilité sur le diagramme. Pré-paramétré avec un schéma par défaut.",
     "cmdbResetDefault": "Réinitialiser le schéma par défaut",
     "cmdbMaxDepth": "Profondeur max de parcours",
-    "cmdbMaxDepthHint": "Sauts composant-à-composant après Business Service (3 couvre LB Service → LB Pool → Server → DB).",
+    "cmdbMaxDepthHint": "Sauts composant-à-composant après Business Service (5 couvre LB Service → LB Pool → LB Service → LB Pool → Server → DB).",
     "cmdbFlowSummary": "Résumé des relations actives",
     "cmdbClassesTitle": "Classes CMDB",
     "cmdbHaPoolKindHint": "Astuce : toute classe activée de kind « ha_pool » (avec Diagram coché) est automatiquement affichée comme HA Pool, avec ses membres déduits des relations ci-dessous.",

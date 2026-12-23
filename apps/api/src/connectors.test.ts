@@ -758,7 +758,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
     const workstation = schema.classes.find((c) => c.id === 'workstation');
     expect(workstation?.enabled).toBe(false);
     expect(workstation?.showOnDiagram).toBe(false);
-    expect(schema.maxTraversalDepth).toBe(3);
+    expect(schema.maxTraversalDepth).toBe(5);
     expect(schema.haPoolRule).toBeUndefined();
     expect(schema.relations.length).toBe(8);
     expect(schema.relations.find((r) => r.id === 'lb-service-to-pool-uses')).toBeUndefined();
@@ -769,7 +769,11 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
     );
     const lbPoolToRes = schema.relations.find((r) => r.id === 'lb-pool-to-server');
     expect(lbPoolToRes?.label).toBe('LB Pool → Resource');
-    expect(lbPoolToRes?.toClasses).toEqual(['cmdb_ci_server', 'cmdb_ci_cmp_resource']);
+    expect(lbPoolToRes?.toClasses).toEqual([
+      'cmdb_ci_server',
+      'cmdb_ci_cmp_resource',
+      'cmdb_ci_lb_service',
+    ]);
 
     const svcToInfra = schema.relations.find((r) => r.id === 'service-to-infra');
     expect(svcToInfra?.fromClasses).toEqual(['cmdb_ci_service']);
