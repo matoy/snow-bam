@@ -83,7 +83,8 @@
     "email": "Email",
     "password": "Mot de passe",
     "submit": "Se connecter",
-    "error": "Identifiants invalides ou connexion désactivée."
+    "error": "Identifiants invalides ou connexion désactivée.",
+    "sessionExpired": "Votre session a expiré après une période d'inactivité. Veuillez vous reconnecter."
   },
   "catalog": {
     "title": "Applications métier",

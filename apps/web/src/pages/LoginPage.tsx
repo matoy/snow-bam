@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, Moon, Sun, Globe } from 'lucide-react';
 import type { AuthUser, SupportedLocale } from '@snow-bam/shared';
 import { apiFetch } from '../lib/api';
+import { consumeSessionExpiredNotice } from '../lib/session';
 import { useTheme } from '../lib/theme-context';
 import { changeAppLanguage } from '../i18n';
 
@@ -17,6 +18,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [sessionExpired] = useState(consumeSessionExpiredNotice);
   const [submitting, setSubmitting] = useState(false);
 
   const providersQuery = useQuery({
@@ -92,6 +94,15 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
           <h1 className="text-2xl font-bold">{branding.appTitle || t('login.title')}</h1>
           <p className="text-sm text-[var(--text-secondary)]">{t('login.subtitle')}</p>
         </div>
+
+        {sessionExpired && (
+          <div
+            role="status"
+            className="text-xs bg-[var(--status-warning-bg)] border border-[var(--status-warning)]/30 rounded-lg px-3 py-2"
+          >
+            {t('login.sessionExpired')}
+          </div>
+        )}
 
         {providersQuery.data?.oidcEnabled && (
           <a

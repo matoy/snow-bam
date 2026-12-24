@@ -83,7 +83,8 @@
     "email": "Email",
     "password": "Password",
     "submit": "Sign In",
-    "error": "Invalid credentials or login disabled."
+    "error": "Invalid credentials or login disabled.",
+    "sessionExpired": "Your session expired after a period of inactivity. Please sign in again."
   },
   "catalog": {
     "title": "Business Applications",

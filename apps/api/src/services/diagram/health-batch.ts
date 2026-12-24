@@ -11,19 +11,22 @@ import {
 } from '@snow-bam/shared';
 import { getDb } from '../../db/client.js';
 import {
-  centreonStatusCache,
   cmdbItems,
-  cmdbRelations,
   componentCentreonBindings,
   diagramNodes,
   diagramRedundancyGroups,
   environmentDiagrams,
 } from '../../db/schema.js';
 import { getCentreonConfig, getServiceNowConfig } from '../settings.service.js';
-import { autoMatchHostIndexed, buildCentreonCacheIndex, buildComponentHealth } from './matching.js';
+import { autoMatchHostIndexed, buildComponentHealth } from './matching.js';
 import {
-  buildRelationAdjacency,
+  clearDiagramReferenceCache,
+  getCentreonCacheIndex,
+  getRelationAdjacency,
+} from './reference-cache.js';
+import {
   deriveCmdbHaPools,
+  diagramRelationTypes,
   isCmdbItemVisibleOnDiagram,
   pushToMapArray,
   resolvePoolMembership,
@@ -55,6 +58,7 @@ export function setHealthCacheInvalidationPublisher(publisher: (() => void) | nu
 export function clearLocalHealthSummaryCache(): void {
   healthSummaryCache = null;
   cacheVersion += 1;
+  clearDiagramReferenceCache();
 }
 
 export function invalidateHealthSummaryCache(): void {
@@ -86,25 +90,12 @@ export async function computeEnvironmentsHealthBatch(
   const [snowCfg, centreonCfg] = await Promise.all([getServiceNowConfig(), getCentreonConfig()]);
   const schema = resolveEffectiveCmdbSchema(snowCfg);
   const envIds = Array.from(new Set(envItems.map((e) => e.id)));
-  const relTypes = Array.from(
-    new Set(
-      schema.relations
-        .filter(
-          (r) =>
-            r.enabled &&
-            (r.role === 'environment_to_component' || r.role === 'component_to_component'),
-        )
-        .map((r) => r.relationType)
-        .filter(Boolean),
-    ),
-  );
+  const relTypes = diagramRelationTypes(schema);
 
-  const [cacheRows, allRelRows, savedNodeRows, groupRows, bindingRows, allCmdbItems, diagramRows] =
+  const [cacheIndex, adjacency, savedNodeRows, groupRows, bindingRows, allCmdbItems, diagramRows] =
     await Promise.all([
-      db.select().from(centreonStatusCache),
-      relTypes.length > 0
-        ? db.select().from(cmdbRelations).where(inArray(cmdbRelations.relationType, relTypes))
-        : Promise.resolve([]),
+      getCentreonCacheIndex(centreonCfg.autoMatch),
+      getRelationAdjacency(relTypes),
       db.select().from(diagramNodes).where(inArray(diagramNodes.environmentItemId, envIds)),
       db
         .select()
@@ -124,8 +115,6 @@ export async function computeEnvironmentsHealthBatch(
         .where(inArray(environmentDiagrams.environmentItemId, envIds)),
     ]);
 
-  const cacheIndex = buildCentreonCacheIndex(cacheRows, centreonCfg.autoMatch);
-  const adjacency = buildRelationAdjacency(allRelRows);
   const rulesByEnv = new Map(
     diagramRows.map(({ id, overrides }) => [
       id,

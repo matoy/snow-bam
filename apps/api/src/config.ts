@@ -16,6 +16,15 @@ const EnvSchema = z.object({
   DEFAULT_CONNECTOR_MODE: z.enum(['mock', 'live']).default('mock'),
   SERVE_STATIC: z.string().optional(),
   TRUST_PROXY: z.string().optional(),
+  SESSION_IDLE_TIMEOUT_MINUTES: z.coerce.number().int().min(0).default(480),
+  BACKUP_BLOB_CONTAINER_URL: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .url()
+      .refine((v) => v.startsWith('https://'), 'BACKUP_BLOB_CONTAINER_URL must use https')
+      .optional(),
+  ),
   WEBSITE_SITE_NAME: z.string().optional(), // set by Azure App Service
 });
 

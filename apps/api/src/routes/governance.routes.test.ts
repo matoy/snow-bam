@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { eq, inArray, like } from 'drizzle-orm';
+import { and, eq, inArray, like } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { getDb } from '../db/client.js';
 import { auditLogs, cmdbItems, domains, users } from '../db/schema.js';
@@ -93,6 +93,46 @@ describe.skipIf(!process.env.DATABASE_URL)('governance routes', () => {
       action: 'governance.user_deleted',
       metadata: { email: 'gov-deleted@example.com' },
     });
+  });
+
+  it('never demotes the last active Global Administrator', async () => {
+    const db = getDb();
+    const others = (
+      await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.status, 'ACTIVE'), eq(users.globalRole, 'GLOBAL_ADMIN')))
+    )
+      .map(({ id }) => id)
+      .filter((id) => id !== adminId);
+    if (others.length) {
+      await db.update(users).set({ status: 'DISABLED' }).where(inArray(users.id, others));
+    }
+    try {
+      const self = `/api/v1/governance/users/${adminId}/global-role`;
+      expect((await admin('PUT', self, { globalRole: 'GLOBAL_READER' })).statusCode).toBe(400);
+      expect((await admin('PUT', self, { globalRole: 'GLOBAL_ADMIN' })).statusCode).toBe(200);
+
+      const peerId = await createLocalUser('gov-peer-admin@example.com');
+      const peer = `/api/v1/governance/users/${peerId}/global-role`;
+      await admin('PUT', peer, { globalRole: 'GLOBAL_ADMIN' });
+      expect((await admin('PUT', peer, { globalRole: null })).statusCode).toBe(200);
+      expect(
+        (await admin('PUT', '/api/v1/governance/users/missing/global-role', { globalRole: null }))
+          .statusCode,
+      ).toBe(400);
+      expect(
+        (
+          await admin('PUT', `/api/v1/governance/users/${crypto.randomUUID()}/global-role`, {
+            globalRole: null,
+          })
+        ).statusCode,
+      ).toBe(404);
+    } finally {
+      if (others.length) {
+        await db.update(users).set({ status: 'ACTIVE' }).where(inArray(users.id, others));
+      }
+    }
   });
 
   it('lets a domain manager run its teams but not promote managers or touch other domains', async () => {

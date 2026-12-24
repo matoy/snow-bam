@@ -70,6 +70,7 @@ export interface SnowConnector {
     onProgress?: (p: SnowCatalogSyncProgress) => void | Promise<void>,
   ): Promise<RawCatalogGraph>;
   searchCIs(query: string, limit?: number): Promise<RawCmdbItem[]>;
+  getCIBySysId(sysId: string): Promise<RawCmdbItem | null>;
   listUpcomingChangeRequests(limit?: number): Promise<ChangeRequestInfo[]>;
   lookupChangeRequest(chgNumber: string): Promise<ChangeRequestInfo | null>;
   resolveItOwner(

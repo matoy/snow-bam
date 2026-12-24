@@ -43,7 +43,10 @@ function percentile(sorted, ratio) {
 
 const cookie = await login();
 const { applications } = JSON.parse(await get('/applications', cookie));
-const environmentId = applications?.flatMap((app) => app.environments ?? [])[0]?.id;
+// Measure the heaviest diagram rather than an arbitrary (often empty) environment
+const environmentId = (applications ?? [])
+  .flatMap((app) => app.environments ?? [])
+  .sort((a, b) => (b.componentCount ?? 0) - (a.componentCount ?? 0))[0]?.id;
 
 const paths = ['/applications', '/governance/overview', '/notifications'];
 if (environmentId) paths.push(`/environments/${environmentId}/diagram`);

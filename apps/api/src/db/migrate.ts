@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS impersonated_user_id uuid REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS last_seen_at timestamptz NOT NULL DEFAULT now();
 CREATE UNIQUE INDEX IF NOT EXISTS user_sessions_token_hash_idx ON user_sessions (token_hash);
 CREATE INDEX IF NOT EXISTS user_sessions_user_id_idx ON user_sessions (user_id);
 CREATE INDEX IF NOT EXISTS user_sessions_expires_at_idx ON user_sessions (expires_at);

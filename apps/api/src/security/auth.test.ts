@@ -8,11 +8,13 @@ import { oidcAuthStates, userSessions, users, rateLimitCounters } from '../db/sc
 import { eq } from 'drizzle-orm';
 import {
   HOST_SESSION_COOKIE_NAME,
+  PASSIVE_REQUEST_HEADER,
   SESSION_COOKIE_NAME,
   getSessionCookieName,
   pruneExpiredAuthState,
   verifyCsrfOrigin,
 } from './auth.js';
+import { sha256Hex } from './crypto.js';
 
 function createMockReply() {
   let statusCode = 200;
@@ -277,6 +279,59 @@ describe.skipIf(!hasDatabase)('Auth security DB & HTTP hardening', () => {
     // cleanup
     await db.delete(userSessions).where(eq(userSessions.tokenHash, validHash));
     await db.delete(oidcAuthStates).where(eq(oidcAuthStates.state, validState));
+  });
+
+  it('expires idle sessions and ignores passive polling when tracking activity', async () => {
+    const db = getDb();
+    const [active] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.status, 'ACTIVE'))
+      .limit(1);
+    const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000);
+    const tokens = { idle: `idle-${Date.now()}`, recent: `recent-${Date.now()}` };
+    await db.insert(userSessions).values([
+      {
+        userId: active!.id,
+        tokenHash: sha256Hex(tokens.idle),
+        expiresAt: new Date(Date.now() + 86_400_000),
+        lastSeenAt: minutesAgo(481),
+      },
+      {
+        userId: active!.id,
+        tokenHash: sha256Hex(tokens.recent),
+        expiresAt: new Date(Date.now() + 86_400_000),
+        lastSeenAt: minutesAgo(5),
+      },
+    ]);
+    const me = (token: string, headers: Record<string, string> = {}) =>
+      app.inject({
+        method: 'GET',
+        url: '/api/v1/auth/me',
+        cookies: { [SESSION_COOKIE_NAME]: token },
+        headers,
+      });
+    const lastSeen = async (token: string) =>
+      (
+        await db
+          .select({ lastSeenAt: userSessions.lastSeenAt })
+          .from(userSessions)
+          .where(eq(userSessions.tokenHash, sha256Hex(token)))
+      )[0]?.lastSeenAt;
+
+    expect((await me(tokens.idle)).json().user).toBeNull();
+
+    const before = await lastSeen(tokens.recent);
+    expect((await me(tokens.recent, { [PASSIVE_REQUEST_HEADER]: '1' })).json().user.id).toBe(
+      active!.id,
+    );
+    expect(await lastSeen(tokens.recent)).toEqual(before);
+    await me(tokens.recent);
+    expect((await lastSeen(tokens.recent))!.getTime()).toBeGreaterThan(before!.getTime());
+
+    await pruneExpiredAuthState();
+    expect(await lastSeen(tokens.idle)).toBeUndefined();
+    await db.delete(userSessions).where(eq(userSessions.tokenHash, sha256Hex(tokens.recent)));
   });
 
   it('enforces global 2 MiB bodyLimit on regular API routes', async () => {

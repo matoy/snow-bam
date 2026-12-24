@@ -1050,6 +1050,14 @@ export class MockSnowConnector implements SnowConnector {
       .slice(0, limit);
   }
 
+  async getCIBySysId(sysId: string): Promise<RawCmdbItem | null> {
+    const item = getMockItemBySysId(sysId);
+    if (!item || ['business_app', 'business_service', 'data_interface'].includes(item.kind)) {
+      return null;
+    }
+    return item;
+  }
+
   async listUpcomingChangeRequests(limit = 100): Promise<ChangeRequestInfo[]> {
     const now = Date.now();
     return Object.values(MOCK_CHANGES)

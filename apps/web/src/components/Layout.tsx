@@ -103,7 +103,9 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
   const notifQuery = useQuery({
     queryKey: ['notifications'],
     queryFn: () =>
-      apiFetch<{ unreadCount: number; items: NotificationItem[] }>('/api/v1/notifications'),
+      apiFetch<{ unreadCount: number; items: NotificationItem[] }>('/api/v1/notifications', {
+        passive: true,
+      }),
     refetchInterval: 30_000,
   });
 

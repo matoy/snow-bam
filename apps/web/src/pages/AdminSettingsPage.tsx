@@ -46,7 +46,7 @@ export function AdminSettingsPage() {
 
   const systemQuery = useQuery({
     queryKey: ['admin-system'],
-    queryFn: () => apiFetch<AdminSystemResponse>('/api/v1/admin/system'),
+    queryFn: () => apiFetch<AdminSystemResponse>('/api/v1/admin/system', { passive: true }),
     refetchInterval: 15_000,
   });
 

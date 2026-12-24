@@ -106,6 +106,7 @@ function aggregateChecks(
   matchedBy: ComponentHealth['matchedBy'],
   cfg: CentreonConfig,
   includeDeepLinks: boolean,
+  includeServiceDeepLinks = true,
 ): ComponentHealth {
   const unique = [
     ...new Map(
@@ -145,8 +146,9 @@ function aggregateChecks(
       hostId: host.hostId,
       hostName: host.hostName,
       status: host.lastSyncedAt.getTime() >= cutoff ? check.status : 'UNKNOWN',
-      deepLink:
-        includeDeepLinks && cfg.baseUrl.trim()
+      deepLink: !includeServiceDeepLinks
+        ? null
+        : includeDeepLinks && cfg.baseUrl.trim()
           ? (buildCentreonDeepLink(cfg, {
               hostId: host.hostId,
               hostName: host.hostName,
@@ -207,6 +209,7 @@ export function buildComponentHealth(
   includeDeepLinks = true,
   rules = centreonCfg.diagramMonitoring,
 ): ComponentHealth {
+  const includeServiceDeepLinks = node.sysClassName === LB_SERVICE_CLASS;
   if (binding.mode === 'none') {
     return {
       status: 'UNMONITORED',
@@ -230,6 +233,7 @@ export function buildComponentHealth(
       'manual_services',
       centreonCfg,
       includeDeepLinks,
+      includeServiceDeepLinks,
     );
   }
   let matched: CacheRow | null = null;
@@ -340,8 +344,11 @@ export function buildComponentHealth(
       ? buildCentreonDeepLink(centreonCfg, { hostName: matched.hostName, hostId: matched.hostId })
       : null;
 
-  const servicesWithFreshLinks =
-    includeDeepLinks && centreonCfg.baseUrl.trim()
+  // Per-service links are only rendered for LB services; omitting them elsewhere keeps
+  // diagram payloads small (each Centreon link is ~800 bytes).
+  const servicesWithFreshLinks = !includeServiceDeepLinks
+    ? selectedServices.map((s) => ({ ...s, deepLink: null }))
+    : includeDeepLinks && centreonCfg.baseUrl.trim()
       ? selectedServices.map((s) => ({
           ...s,
           deepLink:

@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, getTableColumns, inArray, sql } from 'drizzle-orm';
 import {
   CatalogFiltersSchema,
   canEditApp,
@@ -24,6 +24,18 @@ import { getServiceNowConfig } from '../../services/settings.service.js';
 import { computeEnvironmentsHealthBatch } from '../../services/diagram.service.js';
 import { resolveEnvUsedFor } from '../domains.routes.js';
 import { buildEnvironmentCards, normalizeCriticalityValue } from './helpers.js';
+
+// The catalogue only reads these attribute keys; projecting them avoids decoding full jsonb rows.
+const catalogItemColumns = {
+  ...getTableColumns(cmdbItems),
+  attributes: sql<
+    (typeof cmdbItems.$inferSelect)['attributes']
+  >`jsonb_strip_nulls(jsonb_build_object(
+    'managed_by_group', ${cmdbItems.attributes}->'managed_by_group',
+    'it_application_owner', ${cmdbItems.attributes}->'it_application_owner',
+    'used_for', ${cmdbItems.attributes}->'used_for'
+  ))`.as('attributes'),
+};
 
 export async function applicationsCatalogRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/applications', async (req, reply) => {
@@ -60,7 +72,7 @@ export async function applicationsCatalogRoutes(app: FastifyInstance): Promise<v
     );
 
     const [appRows, domAppRows, teamAppRows, domainRows, teamRows, envRels] = await Promise.all([
-      db.select().from(cmdbItems).where(eq(cmdbItems.kind, 'business_app')),
+      db.select(catalogItemColumns).from(cmdbItems).where(eq(cmdbItems.kind, 'business_app')),
       db.select().from(domainApplications),
       db.select().from(teamApplications),
       db.select().from(domains),
@@ -95,7 +107,10 @@ export async function applicationsCatalogRoutes(app: FastifyInstance): Promise<v
     const envSysIds = Array.from(new Set(envRels.map((r) => r.childSysId)));
     const envItemRows =
       envSysIds.length > 0
-        ? await db.select().from(cmdbItems).where(inArray(cmdbItems.sysId, envSysIds))
+        ? await db
+            .select(catalogItemColumns)
+            .from(cmdbItems)
+            .where(inArray(cmdbItems.sysId, envSysIds))
         : [];
     const envBySysId = new Map(envItemRows.map((e) => [e.sysId, e]));
 

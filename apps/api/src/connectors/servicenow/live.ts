@@ -396,6 +396,12 @@ export class LiveSnowConnector implements SnowConnector {
     return enrichCmdbItems(this.context, mapped);
   }
 
+  async getCIBySysId(sysId: string): Promise<RawCmdbItem | null> {
+    if (!/^[0-9a-f]{32}$/i.test(sysId)) return null;
+    const [item] = await this.fetchItemsBySysIds([sysId]);
+    return item ?? null;
+  }
+
   listUpcomingChangeRequests(limit = 100): Promise<ChangeRequestInfo[]> {
     return fetchUpcomingChanges(this.client, limit);
   }

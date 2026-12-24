@@ -24,74 +24,106 @@ function* batches<T>(rows: T[]): Generator<T[]> {
   }
 }
 
-export const SaveDiagramSchema = z.object({
-  nodes: z.array(
-    z.object({
-      nodeKey: z.string(),
-      label: z.string().min(1).max(200),
-      subtitle: z.string().nullable().optional(),
-      description: z.string().nullable().optional(),
-      source: z.enum(['cmdb', 'cmdb_third_party', 'external']),
-      cmdbItemId: z.string().uuid().nullable().optional(),
-      customIconKey: IconKeySchema.nullable().optional(),
-      impact: ComponentImpactSchema.default('critical'),
-      redundancyGroupId: z.string().uuid().nullable().optional(),
-      poolMembershipOverride: z.boolean().optional(),
-      positionX: z.number(),
-      positionY: z.number(),
-      parentNodeKey: z.string().nullable().optional(),
-      isSharedOrNetwork: z.boolean().default(false),
-    }),
-  ),
-  edges: z.array(
-    z.object({
-      sourceNodeKey: z.string(),
-      targetNodeKey: z.string(),
-      label: z.string().nullable().optional(),
-      relationType: z.string().nullable().optional(),
-      source: z.enum(['cmdb', 'manual']).default('manual'),
-      style: z.enum(['solid', 'dashed']).default('solid'),
-    }),
-  ),
-  suppressedEdges: z
-    .array(
+export const SaveDiagramSchema = z
+  .object({
+    nodes: z.array(
+      z.object({
+        nodeKey: z.string().min(1).max(200),
+        label: z.string().min(1).max(200),
+        subtitle: z.string().nullable().optional(),
+        description: z.string().nullable().optional(),
+        source: z.enum(['cmdb', 'cmdb_third_party', 'external']),
+        cmdbItemId: z.string().uuid().nullable().optional(),
+        customIconKey: IconKeySchema.nullable().optional(),
+        impact: ComponentImpactSchema.default('critical'),
+        redundancyGroupId: z.string().uuid().nullable().optional(),
+        poolMembershipOverride: z.boolean().optional(),
+        positionX: z.number(),
+        positionY: z.number(),
+        parentNodeKey: z.string().nullable().optional(),
+        isSharedOrNetwork: z.boolean().default(false),
+      }),
+    ),
+    edges: z.array(
       z.object({
         sourceNodeKey: z.string(),
         targetNodeKey: z.string(),
+        label: z.string().nullable().optional(),
         relationType: z.string().nullable().optional(),
+        source: z.enum(['cmdb', 'manual']).default('manual'),
+        style: z.enum(['solid', 'dashed']).default('solid'),
       }),
-    )
-    .default([]),
-  annotations: z.array(
-    z.object({
-      id: z.string().uuid().optional(),
-      kind: z.enum(['note', 'zone']),
-      title: z.string().nullable().optional(),
-      content: z.string().default(''),
-      color: z.string().default('#fef08a'),
-      positionX: z.number(),
-      positionY: z.number(),
-      width: z.number().default(240),
-      height: z.number().default(140),
-    }),
-  ),
-  redundancyGroups: z.array(
-    z.object({
-      id: z.string().uuid().optional(),
-      name: z.string().min(1).max(120),
-      minHealthy: z.number().int().min(1).max(100).default(1),
-      color: z.string().default('#3b82f6'),
-      positionX: z.number().nullable().optional(),
-      positionY: z.number().nullable().optional(),
-      width: z.number().nullable().optional(),
-      height: z.number().nullable().optional(),
-      cmdbPoolSysId: z.string().nullable().optional(),
-    }),
-  ),
-  resetCentreonBindings: z.boolean().optional().default(false),
-  monitoringOverrides: DiagramMonitoringOverridesSchema.optional(),
-  wasReset: z.boolean().optional().default(false),
-});
+    ),
+    suppressedEdges: z
+      .array(
+        z.object({
+          sourceNodeKey: z.string(),
+          targetNodeKey: z.string(),
+          relationType: z.string().nullable().optional(),
+        }),
+      )
+      .default([]),
+    annotations: z.array(
+      z.object({
+        id: z.string().uuid().optional(),
+        kind: z.enum(['note', 'zone']),
+        title: z.string().nullable().optional(),
+        content: z.string().default(''),
+        color: z.string().default('#fef08a'),
+        positionX: z.number(),
+        positionY: z.number(),
+        width: z.number().default(240),
+        height: z.number().default(140),
+      }),
+    ),
+    redundancyGroups: z.array(
+      z.object({
+        id: z.string().uuid().optional(),
+        name: z.string().min(1).max(120),
+        minHealthy: z.number().int().min(1).max(100).default(1),
+        color: z.string().default('#3b82f6'),
+        positionX: z.number().nullable().optional(),
+        positionY: z.number().nullable().optional(),
+        width: z.number().nullable().optional(),
+        height: z.number().nullable().optional(),
+        cmdbPoolSysId: z.string().nullable().optional(),
+      }),
+    ),
+    resetCentreonBindings: z.boolean().optional().default(false),
+    monitoringOverrides: DiagramMonitoringOverridesSchema.optional(),
+    wasReset: z.boolean().optional().default(false),
+  })
+  .superRefine((diagram, ctx) => {
+    const reportDuplicates = (values: Array<string | undefined>, path: string, label: string) => {
+      const seen = new Set<string>();
+      values.forEach((value, index) => {
+        if (value === undefined) return;
+        if (seen.has(value)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [path, index],
+            message: `Duplicate ${label}: ${value}`,
+          });
+        }
+        seen.add(value);
+      });
+    };
+    reportDuplicates(
+      diagram.nodes.map((n) => n.nodeKey),
+      'nodes',
+      'nodeKey',
+    );
+    reportDuplicates(
+      diagram.redundancyGroups.map((g) => g.id),
+      'redundancyGroups',
+      'redundancy group id',
+    );
+    reportDuplicates(
+      diagram.annotations.map((a) => a.id),
+      'annotations',
+      'annotation id',
+    );
+  });
 
 export type SaveDiagramInput = z.infer<typeof SaveDiagramSchema>;
 

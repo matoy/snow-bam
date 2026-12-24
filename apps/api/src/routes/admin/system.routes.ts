@@ -22,6 +22,7 @@ import {
 } from '../../services/scheduler.service.js';
 import { startFullManualSync } from '../../services/sync.service.js';
 import { recordAudit } from '../../services/audit.service.js';
+import { invalidateHealthSummaryCache } from '../../services/diagram.service.js';
 
 export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
   // Public read-only UI branding so Login page and App shell render configured theme & logo
@@ -86,6 +87,7 @@ export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
       ),
     ]);
 
+    invalidateHealthSummaryCache();
     await rescheduleBackgroundSchedulers();
     await recordAudit({
       actor: admin,

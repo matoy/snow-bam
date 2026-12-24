@@ -12,6 +12,7 @@ import { checkDbHealth } from './db/client.js';
 import { getBuildInfo } from './services/version.service.js';
 import { loadSessionHook, verifyCsrfOrigin } from './security/auth.js';
 import { rateLimitKey } from './security/client-ip.js';
+import { apiErrorHandler } from './security/error-handler.js';
 import { PostgresRateLimitStore } from './security/rate-limit-store.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { adminRoutes } from './routes/admin.routes.js';
@@ -32,6 +33,8 @@ export async function buildApp() {
     trustProxy: getTrustProxy(),
     bodyLimit: 2 * 1024 * 1024,
   });
+
+  app.setErrorHandler(apiErrorHandler);
 
   await app.register(compress, {
     threshold: 1024,

@@ -83,7 +83,8 @@
     "email": "Correo electrónico",
     "password": "Contraseña",
     "submit": "Entrar",
-    "error": "Credenciales inválidas o acceso deshabilitado."
+    "error": "Credenciales inválidas o acceso deshabilitado.",
+    "sessionExpired": "Su sesión ha caducado tras un periodo de inactividad. Inicie sesión de nuevo."
   },
   "catalog": {
     "title": "Aplicaciones de negocio",

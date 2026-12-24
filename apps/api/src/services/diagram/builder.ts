@@ -12,6 +12,7 @@ import {
   requiresOwnerCoordinationSafeguard,
   resolveEffectiveCmdbSchema,
   type AuthUser,
+  type AppScope,
   type CentreonBinding,
   type CentreonCheckTarget,
   type DiagramMonitoringOverrides,
@@ -25,9 +26,7 @@ import {
 } from '@snow-bam/shared';
 import { getDb } from '../../db/client.js';
 import {
-  centreonStatusCache,
   cmdbItems,
-  cmdbRelations,
   componentCentreonBindings,
   diagramAnnotations,
   diagramEdges,
@@ -40,10 +39,16 @@ import {
   getChangePolicyConfig,
   getServiceNowConfig,
 } from '../settings.service.js';
-import { autoMatchHostIndexed, buildCentreonCacheIndex, buildComponentHealth } from './matching.js';
+import { autoMatchHostIndexed, buildComponentHealth } from './matching.js';
 import {
-  buildRelationAdjacency,
+  KeyedCache,
+  getCentreonCacheIndex,
+  getRelationAdjacency,
+  onDiagramReferenceCacheClear,
+} from './reference-cache.js';
+import {
   deriveCmdbHaPools,
+  diagramRelationTypes,
   getEnvironmentAppScope,
   isCmdbItemVisibleOnDiagram,
   resolvePoolMembership,
@@ -56,11 +61,83 @@ export interface BuildEnvironmentDiagramOptions {
   monitoringOverrides?: DiagramMonitoringOverrides;
 }
 
+type UserIndependentDiagram = Omit<
+  EnvironmentDiagramResponse,
+  'canEdit' | 'requiresSafeguardForDowntime' | 'manualDowntimeAllowed'
+>;
+interface BuiltDiagram {
+  response: UserIndependentDiagram;
+  scope: AppScope;
+  /** Lazily memoized JSON of the heavy, user-independent tail of the response. */
+  tailJson?: string;
+}
+
+const diagramCache = new KeyedCache<BuiltDiagram | null>(256);
+onDiagramReferenceCacheClear(() => diagramCache.clear());
+
+function splitForUser(
+  built: BuiltDiagram,
+  user: AuthUser,
+  scope: AppScope,
+  changePolicy: Awaited<ReturnType<typeof getChangePolicyConfig>>,
+) {
+  const { health, redundancyGroups, nodes, edges, suppressedEdges, annotations, ...shared } =
+    built.response;
+  return {
+    head: {
+      ...shared,
+      canEdit: canEditApp(user, scope),
+      requiresSafeguardForDowntime:
+        changePolicy.alwaysRequireSafeguard || requiresOwnerCoordinationSafeguard(user, scope),
+      manualDowntimeAllowed: canUseManualDowntimeWindow(
+        user,
+        scope,
+        changePolicy.requireApprovedChg,
+      ),
+    },
+    tail: { health, redundancyGroups, nodes, edges, suppressedEdges, annotations },
+  };
+}
+
 export async function buildEnvironmentDiagram(
   envItemId: string,
   user: AuthUser,
   options?: BuildEnvironmentDiagramOptions,
 ): Promise<EnvironmentDiagramResponse | null> {
+  const [built, changePolicy] = await Promise.all([
+    buildUserIndependentDiagram(envItemId, options),
+    getChangePolicyConfig(),
+  ]);
+  if (!built) return null;
+  const { head, tail } = splitForUser(built, user, built.scope, changePolicy);
+  return { ...head, ...tail };
+}
+
+/**
+ * Same payload as {@link buildEnvironmentDiagram}, shared between readers for up to 15 s
+ * (dropped on every health cache invalidation) and already serialized: the large
+ * user-independent part is stringified once per cache entry. User-specific flags are
+ * computed from the caller's freshly authorized scope.
+ */
+export async function renderCachedEnvironmentDiagramJson(
+  envItemId: string,
+  user: AuthUser,
+  scope: AppScope,
+): Promise<string | null> {
+  const [built, changePolicy] = await Promise.all([
+    diagramCache.get(envItemId, () => buildUserIndependentDiagram(envItemId)),
+    getChangePolicyConfig(),
+  ]);
+  if (!built) return null;
+  const { head, tail } = splitForUser(built, user, scope, changePolicy);
+  built.tailJson ??= JSON.stringify(tail);
+  return `${JSON.stringify(head).slice(0, -1)},${built.tailJson.slice(1)}`;
+}
+
+async function buildUserIndependentDiagram(
+  envItemId: string,
+  options?: BuildEnvironmentDiagramOptions,
+): Promise<BuiltDiagram | null> {
   const ignoreSaved = Boolean(options?.ignoreSavedCustomizations);
   const resetBindings = Boolean(options?.resetCentreonBindings);
   const resolved = await getEnvironmentAppScope(envItemId);
@@ -68,11 +145,7 @@ export async function buildEnvironmentDiagram(
 
   const { env, app, scope } = resolved;
   const db = getDb();
-  const [snowCfg, centreonCfg, changePolicy] = await Promise.all([
-    getServiceNowConfig(),
-    getCentreonConfig(),
-    getChangePolicyConfig(),
-  ]);
+  const [snowCfg, centreonCfg] = await Promise.all([getServiceNowConfig(), getCentreonConfig()]);
   const schema = resolveEffectiveCmdbSchema(snowCfg);
 
   const [
@@ -82,7 +155,8 @@ export async function buildEnvironmentDiagram(
     savedEdgeRows,
     annotationRows,
     bindingRows,
-    cacheRows,
+    cacheIndex,
+    adjacency,
   ] = await Promise.all([
     db
       .select()
@@ -113,31 +187,14 @@ export async function buildEnvironmentDiagram(
           .select()
           .from(componentCentreonBindings)
           .where(eq(componentCentreonBindings.environmentItemId, envItemId)),
-    db.select().from(centreonStatusCache),
+    getCentreonCacheIndex(centreonCfg.autoMatch),
+    getRelationAdjacency(diagramRelationTypes(schema)),
   ]);
   const meta = metaRows[0];
   const monitoringOverrides =
     options?.monitoringOverrides ??
     DiagramMonitoringOverridesSchema.parse(meta?.monitoringOverrides ?? {});
   const monitoringRules = { ...centreonCfg.diagramMonitoring, ...monitoringOverrides };
-
-  const relTypes = Array.from(
-    new Set(
-      schema.relations
-        .filter(
-          (r) =>
-            r.enabled &&
-            (r.role === 'environment_to_component' || r.role === 'component_to_component'),
-        )
-        .map((r) => r.relationType)
-        .filter(Boolean),
-    ),
-  );
-  const allRelRows =
-    relTypes.length > 0
-      ? await db.select().from(cmdbRelations).where(inArray(cmdbRelations.relationType, relTypes))
-      : [];
-  const adjacency = buildRelationAdjacency(allRelRows);
 
   const prelimTraversal = traverseEnvironmentCmdbGraph(env.sysId, adjacency, new Map(), schema);
   const linkedCmdbItems =
@@ -186,7 +243,6 @@ export async function buildEnvironmentDiagram(
 
   const savedByKey = new Map(savedNodeRows.map((n) => [n.nodeKey, n]));
   const bindingByKey = new Map(bindingRows.map((b) => [b.nodeKey, b]));
-  const cacheIndex = buildCentreonCacheIndex(cacheRows, centreonCfg.autoMatch);
 
   const nodes: DiagramNode[] = [];
   const usedKeys = new Set<string>();
@@ -426,32 +482,31 @@ export async function buildEnvironmentDiagram(
   );
 
   return {
-    environment: {
-      id: env.id,
-      sysId: env.sysId,
-      name: env.name,
-      businessAppId: app?.id ?? null,
-      businessAppSysId: app?.sysId ?? null,
-      businessAppName: app?.name ?? null,
-      snowDeepLink: env.snowDeepLink,
-      environmentType: env.environmentName,
-      ownedBy: env.ownedBy ?? app?.ownedBy ?? null,
-      ownedByEmail: env.ownedByEmail ?? app?.ownedByEmail ?? null,
-      supportGroup: env.supportGroup ?? app?.supportGroup ?? null,
-      lastCmdbSyncAt: meta?.lastCmdbSyncAt?.toISOString() ?? null,
-      lastCentreonSyncAt: meta?.lastCentreonSyncAt?.toISOString() ?? null,
+    scope,
+    response: {
+      environment: {
+        id: env.id,
+        sysId: env.sysId,
+        name: env.name,
+        businessAppId: app?.id ?? null,
+        businessAppSysId: app?.sysId ?? null,
+        businessAppName: app?.name ?? null,
+        snowDeepLink: env.snowDeepLink,
+        environmentType: env.environmentName,
+        ownedBy: env.ownedBy ?? app?.ownedBy ?? null,
+        ownedByEmail: env.ownedByEmail ?? app?.ownedByEmail ?? null,
+        supportGroup: env.supportGroup ?? app?.supportGroup ?? null,
+        lastCmdbSyncAt: meta?.lastCmdbSyncAt?.toISOString() ?? null,
+        lastCentreonSyncAt: meta?.lastCentreonSyncAt?.toISOString() ?? null,
+      },
+      hasLayoutSaved: ignoreSaved ? false : Boolean(meta?.hasLayoutSaved),
+      monitoring: { defaults: centreonCfg.diagramMonitoring, overrides: monitoringOverrides },
+      health: rollup,
+      redundancyGroups,
+      nodes,
+      edges,
+      suppressedEdges,
+      annotations,
     },
-    canEdit: canEditApp(user, scope),
-    requiresSafeguardForDowntime:
-      changePolicy.alwaysRequireSafeguard || requiresOwnerCoordinationSafeguard(user, scope),
-    manualDowntimeAllowed: canUseManualDowntimeWindow(user, scope, changePolicy.requireApprovedChg),
-    hasLayoutSaved: ignoreSaved ? false : Boolean(meta?.hasLayoutSaved),
-    monitoring: { defaults: centreonCfg.diagramMonitoring, overrides: monitoringOverrides },
-    health: rollup,
-    redundancyGroups,
-    nodes,
-    edges,
-    suppressedEdges,
-    annotations,
   };
 }

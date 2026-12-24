@@ -14,4 +14,8 @@ export {
   invalidateHealthSummaryCache,
   type EnvironmentHealthSummary,
 } from './diagram/health-batch.js';
-export { buildEnvironmentDiagram, type BuildEnvironmentDiagramOptions } from './diagram/builder.js';
+export {
+  buildEnvironmentDiagram,
+  renderCachedEnvironmentDiagramJson,
+  type BuildEnvironmentDiagramOptions,
+} from './diagram/builder.js';

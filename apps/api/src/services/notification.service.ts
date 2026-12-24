@@ -266,6 +266,54 @@ async function sendWebhookNotification(
   }
 }
 
+export async function dispatchAdminAlert(params: {
+  title: string;
+  body: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ inAppCount: number; errors: string[] }> {
+  const db = getDb();
+  const [config, admins] = await Promise.all([
+    getNotificationConfig(),
+    db
+      .select({ id: users.id, email: users.email })
+      .from(users)
+      .where(and(eq(users.globalRole, 'GLOBAL_ADMIN'), eq(users.status, 'ACTIVE'))),
+  ]);
+
+  // Operational alerts always reach administrators in-app, even when change notifications are off.
+  if (admins.length > 0) {
+    await db.insert(notifications).values(
+      admins.map((admin) => ({
+        recipientUserId: admin.id,
+        title: params.title,
+        body: params.body,
+        category: 'system',
+      })),
+    );
+  }
+
+  const errors: string[] = [];
+  if (config.enabled) {
+    const emails = admins.map((a) => a.email);
+    const channels: Array<[string, () => Promise<void>]> = [
+      ['SMTP', () => sendSmtpEmail(config, emails, params.title, params.body)],
+      ['Graph M365', () => sendGraphM365Email(config, emails, params.title, params.body)],
+      [
+        'Webhook',
+        () => sendWebhookNotification(config, params.title, params.body, params.metadata ?? {}),
+      ],
+    ];
+    for (const [name, send] of channels) {
+      try {
+        await send();
+      } catch (err) {
+        errors.push(`${name}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+  }
+  return { inAppCount: admins.length, errors };
+}
+
 export async function dispatchChangeNotification(params: {
   title: string;
   body: string;

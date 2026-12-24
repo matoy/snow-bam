@@ -73,7 +73,8 @@ Under **Admin Settings → Database & Snapshots**:
 - Audit logs and notifications are included. A restore **merges** audit logs: entries created after the backup are kept, and none is ever deleted. Notifications are replaced by those of the backup, for the users it contains; restoring an older backup that has none removes the existing ones.
 - Sessions, OIDC states, synchronization logs, the Centreon cache, and rate-limit counters are not included because they are rebuilt automatically.
 - Legacy v1 backups without a `checksumSha256` field, audit logs, or notifications remain supported.
-- Snapshots are stored in the same database. Keep an external copy as well (exported file, `pg_dump`, or Azure automated backups) to survive the loss of the database.
+- Snapshots are stored in the same database. Set `BACKUP_BLOB_CONTAINER_URL` to copy each one to Azure Blob Storage automatically (see [Off-site snapshot copy](configuration.md#off-site-snapshot-copy-azure-blob-storage)), or keep another external copy (exported file, `pg_dump`, or Azure automated backups) to survive the loss of the database.
+- Scheduled snapshots and off-site copies are audited; failures alert the Global Admins.
 
 ### 2. PostgreSQL Logical Backup (`pg_dump`)
 

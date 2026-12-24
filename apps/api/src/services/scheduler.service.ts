@@ -10,7 +10,7 @@ import {
   runAutoCentreonSync,
   runAutoServiceNowSync,
 } from './sync.service.js';
-import { createDatabaseSnapshot, getLastScheduledSnapshotDate } from './backup.service.js';
+import { getLastScheduledSnapshotDate, runScheduledSnapshot } from './backup.service.js';
 import { pruneExpiredAuthState } from '../security/auth.js';
 import { pruneExpiredRateLimits } from '../security/rate-limit-store.js';
 import { ADVISORY_LOCKS, withAdvisoryLock } from '../db/advisory-lock.js';
@@ -144,7 +144,7 @@ const jobs = {
       },
       getSkipReason: async () => null,
       getLastRunStart: getLastScheduledSnapshotDate,
-      run: () => createDatabaseSnapshot({ trigger: 'scheduled' }),
+      run: runScheduledSnapshot,
     },
     { enabled: false, intervalValue: 24, intervalUnit: 'hours' },
   ),

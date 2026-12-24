@@ -64,6 +64,7 @@ export function SyncProgressPanel({
     queryFn: () =>
       apiFetch<{ run: SyncRunRecord | null }>(
         activeRunId ? `/api/v1/admin/sync/runs/${activeRunId}` : '/api/v1/admin/sync/latest',
+        { passive: true },
       ),
     refetchInterval: (q) => (q.state.data?.run?.status === 'running' ? 1000 : false),
   });

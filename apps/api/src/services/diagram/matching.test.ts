@@ -175,3 +175,24 @@ describe('LB service correlation', () => {
     ).toMatchObject({ hostId: null, services: [], lbMatch: { issue: 'missing_reference' } });
   });
 });
+
+describe('service deep links', () => {
+  const linked = { ...config, baseUrl: 'https://centreon.example.com/centreon' };
+  const run = (source: Parameters<typeof buildComponentHealth>[0], cacheHost: CacheRow) =>
+    buildComponentHealth(
+      source,
+      { ...automatic, mode: 'host', hostId: cacheHost.hostId },
+      buildCentreonCacheIndex([cacheHost], linked.autoMatch),
+      linked,
+    );
+
+  it('keeps per-service links for LB services only, while every host keeps its own link', () => {
+    const lb = run(node, host(1, 'OK'));
+    expect(lb.services[0]?.deepLink).toMatch(/^https:\/\/centreon\.example\.com/);
+
+    const server = run({ ...node, sysClassName: 'cmdb_ci_server' }, host(1, 'OK'));
+    expect(server.deepLink).toMatch(/^https:\/\/centreon\.example\.com/);
+    expect(server.services).toHaveLength(1);
+    expect(server.services[0]?.deepLink).toBeNull();
+  });
+});

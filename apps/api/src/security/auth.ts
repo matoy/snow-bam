@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { and, eq, gt, lte, sql } from 'drizzle-orm';
+import { and, eq, gt, lte, or, sql } from 'drizzle-orm';
 import type {
   AuthUser,
   DomainRole,
@@ -33,6 +33,9 @@ import { getEnv } from '../config.js';
 export const SESSION_COOKIE_NAME = 'snow_bam_session';
 export const HOST_SESSION_COOKIE_NAME = '__Host-snow_bam_session';
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000 * 7; // 7 days
+// Background polling sends this header so it does not keep an idle session alive.
+export const PASSIVE_REQUEST_HEADER = 'x-snow-bam-passive';
+const LAST_SEEN_REFRESH_MS = 60_000;
 
 export function getSessionCookieName(baseUrl?: string): string {
   const effectiveBaseUrl = baseUrl ?? getEnv().APP_BASE_URL;
@@ -168,13 +171,32 @@ export async function loadSessionHook(req: FastifyRequest): Promise<void> {
 
   const db = getDb();
   const tokenHash = sha256Hex(rawToken);
+  const idleTimeoutMinutes = getEnv().SESSION_IDLE_TIMEOUT_MINUTES;
   const [session] = await db
     .select()
     .from(userSessions)
-    .where(and(eq(userSessions.tokenHash, tokenHash), gt(userSessions.expiresAt, sql`now()`)))
+    .where(
+      and(
+        eq(userSessions.tokenHash, tokenHash),
+        gt(userSessions.expiresAt, sql`now()`),
+        idleTimeoutMinutes > 0
+          ? gt(userSessions.lastSeenAt, sql`now() - make_interval(mins => ${idleTimeoutMinutes})`)
+          : undefined,
+      ),
+    )
     .limit(1);
 
   if (!session) return;
+
+  if (
+    req.headers[PASSIVE_REQUEST_HEADER] !== '1' &&
+    Date.now() - session.lastSeenAt.getTime() > LAST_SEEN_REFRESH_MS
+  ) {
+    await db
+      .update(userSessions)
+      .set({ lastSeenAt: sql`now()` })
+      .where(eq(userSessions.id, session.id));
+  }
 
   const realUser = await hydrateAuthUser(session.userId);
   if (!realUser || realUser.status !== 'ACTIVE') return;
@@ -212,10 +234,21 @@ export async function pruneExpiredAuthState(): Promise<{
 }> {
   const db = getDb();
   const now = new Date();
+  const idleTimeoutMinutes = getEnv().SESSION_IDLE_TIMEOUT_MINUTES;
   const [deletedSessions, deletedOidcStates] = await Promise.all([
     db
       .delete(userSessions)
-      .where(lte(userSessions.expiresAt, now))
+      .where(
+        or(
+          lte(userSessions.expiresAt, now),
+          idleTimeoutMinutes > 0
+            ? lte(
+                userSessions.lastSeenAt,
+                sql`now() - make_interval(mins => ${idleTimeoutMinutes})`,
+              )
+            : undefined,
+        ),
+      )
       .returning({ id: userSessions.id }),
     db
       .delete(oidcAuthStates)

@@ -256,6 +256,7 @@ export async function touchEnvironmentDiagramsBySysIds(envSysIds: string[]): Pro
         set: { lastCmdbSyncAt: now },
       });
   }
+  invalidateHealthSummaryCache();
 }
 
 export async function seedMockDemoTopology(): Promise<void> {

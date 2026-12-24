@@ -9,7 +9,10 @@ import { auditLogs, centreonStatusCache, cmdbItems, cmdbRelations, users } from 
 import { desc, eq } from 'drizzle-orm';
 import { EnvironmentDiagramResponseSchema, formatMaskedSecretPreview } from '@snow-bam/shared';
 import { hashPassword } from './security/crypto.js';
-import { computeEnvironmentsHealthBatch } from './services/diagram/health-batch.js';
+import {
+  computeEnvironmentsHealthBatch,
+  invalidateHealthSummaryCache,
+} from './services/diagram/health-batch.js';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -984,6 +987,8 @@ describe.skipIf(!hasDatabase)('API & PostgreSQL Integration Tests', () => {
         ],
       },
     ]);
+    // Seeded directly in the database: drop the reference indexes as a real sync would.
+    invalidateHealthSummaryCache();
     const url = `/api/v1/environments/${env.id}/diagram`;
     const headers = { cookie: adminCookie };
     const read = async () => {

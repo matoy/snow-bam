@@ -17,6 +17,25 @@ export async function governanceUserRoutes(app: FastifyInstance): Promise<void> 
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid global role' });
 
     const db = getDb();
+    const [target] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
+    if (!target) return reply.code(404).send({ error: 'User not found' });
+
+    if (
+      target.status === 'ACTIVE' &&
+      target.globalRole === 'GLOBAL_ADMIN' &&
+      parsed.data.globalRole !== 'GLOBAL_ADMIN'
+    ) {
+      const activeAdmins = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(eq(users.status, 'ACTIVE'), eq(users.globalRole, 'GLOBAL_ADMIN')));
+      if (activeAdmins.length <= 1) {
+        return reply
+          .code(400)
+          .send({ error: 'Cannot demote the last active Global Administrator' });
+      }
+    }
+
     await db
       .update(users)
       .set({ globalRole: parsed.data.globalRole, updatedAt: new Date() })
@@ -27,7 +46,7 @@ export async function governanceUserRoutes(app: FastifyInstance): Promise<void> 
       action: 'governance.global_role_updated',
       targetType: 'user',
       targetId: userId,
-      metadata: { globalRole: parsed.data.globalRole },
+      metadata: { globalRole: parsed.data.globalRole, previousGlobalRole: target.globalRole },
     });
     return { ok: true };
   });

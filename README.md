@@ -64,6 +64,8 @@ Without `DATABASE_URL`, the API integration tests are skipped and `test:coverage
 - [Configuration & Entra ID OIDC](docs/configuration.md)
 - [Deployment & Operations](docs/deployment.md)
 - [CI/CD & DevSecOps Pipeline](docs/ci-cd.md)
+- [Changelog](CHANGELOG.md)
+- [Security Policy](SECURITY.md)
 
 ## License
 

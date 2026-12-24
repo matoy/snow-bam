@@ -29,7 +29,7 @@ vi.mock('./sync.service.js', () => ({
 
 vi.mock('./backup.service.js', () => ({
   getLastScheduledSnapshotDate: () => getLastScheduledSnapshotDateMock(),
-  createDatabaseSnapshot: (...args: unknown[]) => createDatabaseSnapshotMock(...args),
+  runScheduledSnapshot: (...args: unknown[]) => createDatabaseSnapshotMock(...args),
 }));
 
 vi.mock('../security/auth.js', () => ({
@@ -108,7 +108,7 @@ describe('scheduler.service', () => {
     expect(status.serviceNow.lastStatus).toBe('succeeded');
 
     await vi.advanceTimersByTimeAsync(60 * 60_000);
-    expect(createDatabaseSnapshotMock).toHaveBeenCalledWith({ trigger: 'scheduled' });
+    expect(createDatabaseSnapshotMock).toHaveBeenCalled();
     expect(pruneExpiredAuthStateMock).toHaveBeenCalled();
     expect(logger.info).toHaveBeenCalled();
   });

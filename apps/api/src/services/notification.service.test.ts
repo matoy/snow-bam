@@ -7,8 +7,9 @@ const sendMailMock = vi.fn();
 const resolveItOwnerMock = vi.fn();
 const resolveStakeholdersMock = vi.fn();
 
+const dbMock: Record<string, unknown> = {};
 vi.mock('../db/client.js', () => ({
-  getDb: () => ({}),
+  getDb: () => dbMock,
 }));
 
 vi.mock('nodemailer', () => ({
@@ -36,7 +37,11 @@ vi.mock('../connectors/factory.js', () => ({
   }),
 }));
 
-import { dispatchChangeNotification, sendTestNotification } from './notification.service.js';
+import {
+  dispatchAdminAlert,
+  dispatchChangeNotification,
+  sendTestNotification,
+} from './notification.service.js';
 
 function baseConfig(overrides: Partial<NotificationConfig> = {}): NotificationConfig {
   return NotificationConfigSchema.parse({
@@ -179,5 +184,47 @@ describe('notification.service', () => {
     const res = await sendTestNotification('admin@example.com');
     expect(res.ok).toBe(false);
     expect(res.errors[0]).toMatch(/Invalid webhook URL/i);
+  });
+});
+
+describe('dispatchAdminAlert', () => {
+  it('notifies active global admins in-app and by enabled channels, collecting channel errors', async () => {
+    const inserted: unknown[] = [];
+    dbMock.select = () => ({
+      from: () => ({
+        where: async () => [
+          { id: 'u1', email: 'admin1@example.com' },
+          { id: 'u2', email: 'admin2@example.com' },
+        ],
+      }),
+    });
+    dbMock.insert = () => ({
+      values: async (rows: unknown[]) => {
+        inserted.push(...rows);
+      },
+    });
+    getNotificationConfigMock.mockResolvedValue(
+      NotificationConfigSchema.parse({
+        enabled: true,
+        smtp: { enabled: true, host: 'smtp.example.com', port: 25, secure: false },
+      }),
+    );
+    getSecretMock.mockResolvedValue(null);
+    sendMailMock.mockRejectedValueOnce(new Error('relay denied'));
+
+    const result = await dispatchAdminAlert({ title: 'Backup failed', body: 'disk full' });
+
+    expect(inserted).toEqual([
+      expect.objectContaining({
+        recipientUserId: 'u1',
+        category: 'system',
+        title: 'Backup failed',
+      }),
+      expect.objectContaining({ recipientUserId: 'u2', category: 'system' }),
+    ]);
+    expect(sendMailMock).toHaveBeenCalledWith(
+      expect.objectContaining({ to: 'admin1@example.com, admin2@example.com' }),
+    );
+    expect(result).toEqual({ inAppCount: 2, errors: ['SMTP: relay denied'] });
   });
 });

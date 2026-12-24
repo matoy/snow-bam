@@ -4,7 +4,7 @@
   "plugins": ["@stryker-mutator/vitest-runner"],
   "mutate": ["src/health/rollup.ts", "src/rbac/permissions.ts"],
   "coverageAnalysis": "perTest",
-  "reporters": ["clear-text", "progress-append-only"],
+  "reporters": ["clear-text", "progress-append-only", "html"],
   "clearTextReporter": {
     "allowColor": false
   },

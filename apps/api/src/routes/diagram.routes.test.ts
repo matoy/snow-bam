@@ -68,6 +68,8 @@ describe.skipIf(!process.env.DATABASE_URL)('diagram, application and personal ro
       .nodes.find(({ nodeKey }) => nodeKey === node.nodeKey)!;
     expect(boundNode.binding).toMatchObject({ mode: 'host', hostId: host.hostId });
     expect(boundNode.health.hostName).toBe(host.hostName);
+    const reread = (await admin('GET', envUrl)).json<EnvironmentDiagramResponse>();
+    expect(reread).toEqual(bound.json());
 
     const check = { hostId: 1, hostName: 'lb', serviceId: 2, serviceName: 'vs' };
     const duplicated = await admin('PUT', bindingUrl, {
@@ -82,6 +84,8 @@ describe.skipIf(!process.env.DATABASE_URL)('diagram, application and personal ro
         .json<EnvironmentDiagramResponse>()
         .nodes.some(({ nodeKey }) => nodeKey === node.nodeKey),
     ).toBe(false);
+    const afterRemoval = (await admin('GET', envUrl)).json<EnvironmentDiagramResponse>();
+    expect(afterRemoval.nodes.some(({ nodeKey }) => nodeKey === node.nodeKey)).toBe(false);
   });
 
   it('adds a CMDB item found by search and refuses unknown ones', async () => {
@@ -122,14 +126,33 @@ describe.skipIf(!process.env.DATABASE_URL)('diagram, application and personal ro
     expect(bulk.find(({ nodeKey }) => nodeKey === 'bulk-0')?.redundancyGroupId).toBeNull();
   });
 
-  it('keeps the saved diagram when a save fails halfway', async () => {
+  it('rejects duplicated keys and dangling references before touching the saved diagram', async () => {
     const before: EnvironmentDiagramResponse = (await admin('GET', envUrl)).json();
     const duplicated = { ...before.nodes[0]!, label: 'Duplicate' };
     const failed = await admin('PUT', envUrl, {
       ...savePayload(before),
       nodes: [duplicated, duplicated],
     });
-    expect(failed.statusCode).toBe(500);
+    expect(failed.statusCode).toBe(400);
+    expect(JSON.stringify(failed.json().issues)).toContain('Duplicate nodeKey');
+
+    const dangling = await admin('PUT', envUrl, {
+      ...savePayload(before),
+      nodes: [
+        ...before.nodes,
+        {
+          nodeKey: 'dangling',
+          label: 'Dangling',
+          source: 'cmdb',
+          cmdbItemId: crypto.randomUUID(),
+          positionX: 0,
+          positionY: 0,
+        },
+      ],
+    });
+    expect(dangling.statusCode).toBe(400);
+    expect((await admin('GET', '/api/v1/environments/not-a-uuid/diagram')).statusCode).toBe(400);
+
     const after: EnvironmentDiagramResponse = (await admin('GET', envUrl)).json();
     expect(after.nodes.map(({ nodeKey }) => nodeKey).sort()).toEqual(
       before.nodes.map(({ nodeKey }) => nodeKey).sort(),

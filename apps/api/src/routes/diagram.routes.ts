@@ -23,6 +23,7 @@ import {
   buildEnvironmentDiagram,
   getEnvironmentAppScope,
   invalidateHealthSummaryCache,
+  renderCachedEnvironmentDiagramJson,
 } from '../services/diagram.service.js';
 import { SaveDiagramSchema, saveDiagram } from '../services/diagram-save.service.js';
 import { refreshCentreonLiveForHosts } from '../services/sync.service.js';
@@ -104,11 +105,15 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(403).send({ error: 'Edit permission required for this environment' });
     }
 
-    return buildEnvironmentDiagram(
-      envId,
-      user,
-      previewReset ? { ignoreSavedCustomizations: true, resetCentreonBindings } : undefined,
-    );
+    if (!previewReset) {
+      const json = await renderCachedEnvironmentDiagramJson(envId, user, scope);
+      if (json === null) return reply.code(404).send({ error: 'Environment not found' });
+      return reply.type('application/json; charset=utf-8').send(json);
+    }
+    return buildEnvironmentDiagram(envId, user, {
+      ignoreSavedCustomizations: true,
+      resetCentreonBindings,
+    });
   });
 
   app.put('/api/v1/environments/:envId/diagram', async (req, reply) => {
@@ -154,8 +159,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid sysId' });
 
     const snow = await getSnowConnector();
-    const candidates = await snow.searchCIs('', 100);
-    const found = candidates.find((c) => c.sysId === parsed.data.sysId);
+    const found = await snow.getCIBySysId(parsed.data.sysId);
     if (!found) return reply.code(404).send({ error: 'CI not found in ServiceNow' });
 
     const db = getDb();
@@ -341,6 +345,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         set: { lastCentreonSyncAt: new Date() },
       });
 
+    invalidateHealthSummaryCache();
     return buildEnvironmentDiagram(envId, user);
   });
 

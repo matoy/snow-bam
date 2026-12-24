@@ -101,6 +101,17 @@ Two checks run on demand and are not part of CI:
 2. Enable **Required reviewers** and add your maintainer account(s).
 3. Ensure GHCR package visibility matches your Azure App Service pull configuration (public requires zero registry credentials).
 
+## Weekly Quality Checks (`weekly-quality.yml`)
+
+Runs every Monday at 04:00 UTC and on manual dispatch, without blocking any merge or deployment:
+
+- **Mutation testing** (`npm run test:mutation`, Stryker on `packages/shared`): the HTML report is uploaded as a workflow artifact.
+- **Load test** (`npm run test:load`): builds the app, starts it in mock mode against a PostgreSQL service, then runs 10 virtual users for 30 seconds and checks the p95 latency budget.
+
+## Supply-Chain Hardening
+
+Every third-party action is pinned to a full commit SHA, with the version in a trailing comment (for example `actions/checkout@<sha> # v7.0.1`). Dependabot keeps both the SHA and the comment up to date.
+
 ## Dependency Maintenance (`.github/dependabot.yml`)
 
 Dependabot groups updates into clean PRs for `npm-dependencies` and `github-actions` to minimize churn while staying current with security and framework releases.

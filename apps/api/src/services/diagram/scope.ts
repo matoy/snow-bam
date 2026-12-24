@@ -138,6 +138,21 @@ export interface RelationAdjacencyIndex {
   byChild: Map<string, Array<typeof cmdbRelations.$inferSelect>>;
 }
 
+export function diagramRelationTypes(schema: CmdbSchemaConfig): string[] {
+  return Array.from(
+    new Set(
+      schema.relations
+        .filter(
+          (r) =>
+            r.enabled &&
+            (r.role === 'environment_to_component' || r.role === 'component_to_component'),
+        )
+        .map((r) => r.relationType)
+        .filter(Boolean),
+    ),
+  );
+}
+
 export function buildRelationAdjacency(
   relRows: Array<typeof cmdbRelations.$inferSelect>,
 ): RelationAdjacencyIndex {

@@ -9,11 +9,18 @@ export class ApiError extends Error {
   }
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export interface ApiFetchInit extends RequestInit {
+  /** Background polling: does not count as user activity for the session idle timeout. */
+  passive?: boolean;
+}
+
+export async function apiFetch<T>(path: string, options: ApiFetchInit = {}): Promise<T> {
+  const { passive, ...init } = options;
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...((init.headers as Record<string, string>) ?? {}),
   };
+  if (passive) headers['X-Snow-Bam-Passive'] = '1';
   if (init.body && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
