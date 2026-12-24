@@ -50,10 +50,32 @@ export async function testOidcDiscovery(
   }
 }
 
+const REDIRECT_CHECK_ORIGIN = 'http://snow-bam.invalid';
+
+/**
+ * Returns a same-origin relative path, or `/` for anything that could leave the application
+ * (absolute or protocol-relative URLs, backslash variants such as `/\evil.com`, control characters).
+ */
+export function sanitizeRedirectPath(redirectTo: unknown): string {
+  if (typeof redirectTo !== 'string' || !redirectTo.startsWith('/')) return '/';
+  const hasUnsafeChar = [...redirectTo].some((c) => {
+    const code = c.charCodeAt(0);
+    return c === '\\' || code < 0x20 || code === 0x7f;
+  });
+  if (hasUnsafeChar) return '/';
+  try {
+    const resolved = new URL(redirectTo, REDIRECT_CHECK_ORIGIN);
+    if (resolved.origin !== REDIRECT_CHECK_ORIGIN) return '/';
+    return `${resolved.pathname}${resolved.search}${resolved.hash}`;
+  } catch {
+    return '/';
+  }
+}
+
 export async function buildOidcAuthorizationUrl(
   config: OidcConfig,
   clientSecret: string,
-  redirectTo = '/',
+  redirectTo: unknown = '/',
 ): Promise<string> {
   const issuerUrl = resolveIssuerUrl(config);
   const discovered = await oidc.discovery(new URL(issuerUrl), config.clientId.trim(), clientSecret);
@@ -64,8 +86,7 @@ export async function buildOidcAuthorizationUrl(
   const codeChallenge = derivePkceChallenge(codeVerifier);
   const expiresAt = new Date(Date.now() + STATE_TTL_MS);
 
-  const safeRedirect =
-    redirectTo.startsWith('/') && !redirectTo.startsWith('//') ? redirectTo : '/';
+  const safeRedirect = sanitizeRedirectPath(redirectTo);
   const db = getDb();
   await db.insert(oidcAuthStates).values({
     state,

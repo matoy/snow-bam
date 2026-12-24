@@ -21,6 +21,7 @@ import {
   getOidcRedirectUri,
   handleOidcCallback,
   resolveIssuerUrl,
+  sanitizeRedirectPath,
   testOidcDiscovery,
 } from './oidc.js';
 
@@ -61,6 +62,27 @@ describe('OIDC helpers', () => {
     expect(() => resolveIssuerUrl({ ...sampleConfig, tenantId: '', issuerUrl: '' })).toThrow(
       /Tenant ID or Issuer URL/i,
     );
+  });
+
+  it('keeps same-origin redirect paths and rejects open-redirect variants', () => {
+    expect(sanitizeRedirectPath('/catalog?domain=a#top')).toBe('/catalog?domain=a#top');
+    expect(sanitizeRedirectPath('/apps/x/../y')).toBe('/apps/y');
+    for (const unsafe of [
+      undefined,
+      ['/catalog'],
+      '',
+      'catalog',
+      'https://evil.com',
+      '//evil.com',
+      '/\\evil.com',
+      '/\\/evil.com',
+      '\\\\evil.com',
+      '/\t/evil.com',
+      '/\n/evil.com',
+      'javascript:alert(1)',
+    ]) {
+      expect(sanitizeRedirectPath(unsafe)).toBe('/');
+    }
   });
 
   it('handles discovery success, missing clientId, and failure', async () => {

@@ -34,7 +34,8 @@ All state is persisted in PostgreSQL (`user_sessions`, `oidc_auth_states`, `app_
   - **Payload Limits**: `2 MiB` global `bodyLimit`, overridden to `50 MiB` solely on `POST /api/v1/admin/db/import` and `POST /api/v1/admin/db/import/preview`.
   - **Compression**: `@fastify/compress` enabled for responses ≥ 1 KiB.
   - **CSRF Defense**: State-changing requests reject `Sec-Fetch-Site: cross-site` and validate `Origin` (falling back to `Referer`) against `APP_BASE_URL` and request `Host`.
-  - **Password hashing**: `scrypt` runs asynchronously and does not block other requests during a login.
+  - **Password hashing**: `scrypt` runs asynchronously and does not block other requests during a login. Unknown, non-local, or passwordless accounts still pay one `scrypt` verification, so response times do not reveal which emails exist.
+  - **Post-login redirects**: the OIDC `redirect` parameter is reduced to a same-origin path; absolute, protocol-relative, backslash (`/\host`) and control-character variants fall back to `/`.
   - **Session & OIDC State Hygiene**: `hydrateAuthUser` runs user/domain/team lookups in parallel; expired `user_sessions` and `oidc_auth_states` are pruned automatically every hour by the background scheduler.
   - **Idle Session Timeout**: sessions without user activity for `SESSION_IDLE_TIMEOUT_MINUTES` (default 480) are rejected and pruned. `last_seen_at` is refreshed at most once a minute, and passive polling requests (`X-Snow-Bam-Passive`) never extend a session.
 - **Database Indexes**: Includes dedicated indexes on `user_sessions(expires_at)`, `oidc_auth_states(expires_at)`, `cmdb_sync_runs(scope, started_at DESC)`, `diagram_redundancy_groups(environment_item_id)`, `diagram_edges(environment_item_id)`, and `diagram_annotations(environment_item_id)`.

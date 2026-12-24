@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { SupportedLocaleSchema, ThemeModeSchema } from '@snow-bam/shared';
 import { getDb } from '../db/client.js';
 import { users } from '../db/schema.js';
-import { verifyPassword } from '../security/crypto.js';
+import { verifyPassword, verifyPasswordForMissingAccount } from '../security/crypto.js';
 import {
   createUserSession,
   destroyUserSession,
@@ -12,7 +12,11 @@ import {
   requireAuth,
   setSessionImpersonation,
 } from '../security/auth.js';
-import { buildOidcAuthorizationUrl, handleOidcCallback } from '../security/oidc.js';
+import {
+  buildOidcAuthorizationUrl,
+  handleOidcCallback,
+  sanitizeRedirectPath,
+} from '../security/oidc.js';
 import { SETTING_KEYS, getOidcConfig, getSecret } from '../services/settings.service.js';
 import { recordAudit } from '../services/audit.service.js';
 import { getEnv } from '../config.js';
@@ -60,14 +64,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const email = parsed.data.email.trim().toLowerCase();
       const db = getDb();
       const [row] = await db.select().from(users).where(eq(users.email, email)).limit(1);
+      const passwordOk =
+        row?.isLocalAccount && row.passwordHash
+          ? await verifyPassword(parsed.data.password, row.passwordHash)
+          : await verifyPasswordForMissingAccount(parsed.data.password);
 
-      if (
-        !row ||
-        !row.isLocalAccount ||
-        !row.passwordHash ||
-        row.status !== 'ACTIVE' ||
-        !(await verifyPassword(parsed.data.password, row.passwordHash))
-      ) {
+      if (!row || !passwordOk || row.status !== 'ACTIVE') {
         return reply.code(401).send({ error: 'Invalid email or password' });
       }
 
@@ -238,8 +240,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send({ error: 'Entra ID OIDC is not configured or enabled' });
     }
 
-    const query = req.query as { redirect?: string };
-    const authUrl = await buildOidcAuthorizationUrl(oidc, secret, query.redirect ?? '/');
+    const query = req.query as { redirect?: unknown };
+    const authUrl = await buildOidcAuthorizationUrl(oidc, secret, query.redirect);
     return reply.redirect(authUrl);
   });
 
@@ -262,7 +264,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         targetType: 'user',
         targetId: result.userId,
       });
-      return reply.redirect(result.redirectTo || '/');
+      return reply.redirect(sanitizeRedirectPath(result.redirectTo));
     } catch (err) {
       req.log.error({ err }, 'OIDC callback error');
       return reply.redirect('/login?error=oidc_failed');

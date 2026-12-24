@@ -25,6 +25,7 @@ import {
   users,
 } from '../../db/schema.js';
 import { invalidateHealthSummaryCache } from '../diagram.service.js';
+import { recordAudit } from '../audit.service.js';
 import { rescheduleBackgroundSchedulers } from '../scheduler.service.js';
 import { reviveDates, validateBackupOrThrow } from './payload.js';
 import { countMissingAuditLogs } from './preview.js';
@@ -56,10 +57,10 @@ async function insertChunked<TTable extends PgTable>(
 export async function importDatabaseBackup(
   rawBackup: unknown,
   actor: AuthUser,
-): Promise<{ rowCounts: Record<string, number>; safetySnapshotId: string | null }> {
+): Promise<{ rowCounts: Record<string, number>; safetySnapshotId: string }> {
   const backup = validateBackupOrThrow(rawBackup);
 
-  let safetySnapshotId: string | null = null;
+  let safetySnapshotId: string;
   try {
     const snap = await createDatabaseSnapshot({
       trigger: 'pre_import',
@@ -67,8 +68,18 @@ export async function importDatabaseBackup(
       actorEmail: actor.email,
     });
     safetySnapshotId = snap.id;
-  } catch {
-    // Allow restore even if creating the safety snapshot fails on a fresh DB
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    await recordAudit({
+      actor,
+      action: 'db.import_aborted',
+      targetType: 'database',
+      metadata: { reason: 'safety_snapshot_failed', error: reason },
+    }).catch(() => undefined);
+    throw new Error(
+      `Restore aborted: the pre-import safety snapshot could not be created (${reason}). The database was not modified.`,
+      { cause: err },
+    );
   }
 
   const db = getDb();

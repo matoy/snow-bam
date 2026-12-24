@@ -76,6 +76,18 @@ export async function verifyPassword(password: string, storedHash: string): Prom
   return crypto.timingSafeEqual(derived, expected);
 }
 
+let dummyPasswordHash: Promise<string> | null = null;
+
+/**
+ * Spends the same scrypt cost as a real verification and always fails, so a login attempt for
+ * an unknown or non-local account cannot be distinguished from a wrong password by its timing.
+ */
+export async function verifyPasswordForMissingAccount(password: string): Promise<false> {
+  dummyPasswordHash ??= hashPassword(generateOpaqueToken(16));
+  await verifyPassword(password, await dummyPasswordHash);
+  return false;
+}
+
 export function generateOpaqueToken(bytes = 32): string {
   return crypto.randomBytes(bytes).toString('base64url');
 }

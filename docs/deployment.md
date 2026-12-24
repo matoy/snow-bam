@@ -69,7 +69,7 @@ Under **Admin Settings → Database & Snapshots**:
 - Export/import gzip-compressed `.json.gz` (or legacy `.json`) backups validated by strict Zod schemas and **SHA-256 checksums**.
 - **Dry-run restore preview**: before applying any file import or snapshot restore, the UI calls `POST /api/v1/admin/db/import/preview` or `GET /api/v1/admin/db/snapshots/:id/preview` to display checksum verification status, table-by-table row count diffs (`Current / Backup / Delta`), and warnings (excluded secrets, acting admin preservation, large CMDB drops).
 - Async decompression enforces a **100 MiB anti zip-bomb limit** and the import/preview endpoints allow up to `50 MiB` upload payloads (while regular API routes remain capped at `2 MiB`).
-- Restores execute inside a single atomic PostgreSQL transaction, automatically capture a `pre_import` safety snapshot, and preserve the acting Global Admin's active session.
+- Restores execute inside a single atomic PostgreSQL transaction, automatically capture a `pre_import` safety snapshot, and preserve the acting Global Admin's active session. If the safety snapshot cannot be created, the restore is aborted before any change and audited as `db.import_aborted`.
 - Audit logs and notifications are included. A restore **merges** audit logs: entries created after the backup are kept, and none is ever deleted. Notifications are replaced by those of the backup, for the users it contains; restoring an older backup that has none removes the existing ones.
 - Sessions, OIDC states, synchronization logs, the Centreon cache, and rate-limit counters are not included because they are rebuilt automatically.
 - Legacy v1 backups without a `checksumSha256` field, audit logs, or notifications remain supported.

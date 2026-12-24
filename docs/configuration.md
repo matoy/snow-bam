@@ -2,19 +2,23 @@
 
 ## Bootstrap Environment Variables
 
-| Variable                       |  Required  | Description                                                                                |
-| :----------------------------- | :--------: | :----------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                 |    Yes     | PostgreSQL connection string                                                               |
-| `APP_ENCRYPTION_KEY`           |    Yes     | 32-byte key (64 hex chars or base64) for AES-256-GCM secret encryption                     |
-| `SESSION_SECRET`               |    Yes     | Signing secret for session cookies (min 32 chars)                                          |
-| `APP_BASE_URL`                 |    Yes     | Public application URL (e.g., `https://snow-bam.example.com`)                              |
-| `BOOTSTRAP_ADMIN_EMAIL`        | First boot | Initial break-glass Global Admin email                                                     |
-| `BOOTSTRAP_ADMIN_PASSWORD`     | First boot | Initial break-glass Global Admin password                                                  |
-| `DEFAULT_CONNECTOR_MODE`       |     No     | `mock` (default) or `live`                                                                 |
-| `PORT`                         |     No     | HTTP listen port (default `8080`)                                                          |
-| `TRUST_PROXY`                  |     No     | Reverse proxies allowed to set the client address (see below)                              |
-| `SESSION_IDLE_TIMEOUT_MINUTES` |     No     | Sign out sessions idle for this many minutes (default `480`, `0` disables)                 |
-| `BACKUP_BLOB_CONTAINER_URL`    |     No     | Azure Blob container URL with a SAS token: every snapshot is also copied there (see below) |
+| Variable                       |   Required   | Description                                                                                                                                                                                              |
+| :----------------------------- | :----------: | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                 |     Yes      | PostgreSQL connection string                                                                                                                                                                             |
+| `APP_ENCRYPTION_KEY`           |     Yes      | 32-byte key (64 hex chars or base64) for AES-256-GCM secret encryption                                                                                                                                   |
+| `SESSION_SECRET`               |     Yes      | Signing secret for session cookies (min 32 chars)                                                                                                                                                        |
+| `APP_BASE_URL`                 |  Production  | Public application URL (e.g., `https://snow-bam.example.com`); default `http://localhost:8080`. An `https://` URL enables the `__Host-` secure session cookie and is used to build the OIDC redirect URI |
+| `BOOTSTRAP_ADMIN_EMAIL`        |  First boot  | Initial break-glass Global Admin email                                                                                                                                                                   |
+| `BOOTSTRAP_ADMIN_PASSWORD`     |  First boot  | Initial break-glass Global Admin password                                                                                                                                                                |
+| `POSTGRES_PASSWORD`            | Compose only | Password of the bundled `postgres` service in `docker-compose.yml` (default `snowbam_change_me`)                                                                                                         |
+| `DEFAULT_CONNECTOR_MODE`       |      No      | `mock` (default) or `live`                                                                                                                                                                               |
+| `PORT`                         |      No      | HTTP listen port (default `8080`)                                                                                                                                                                        |
+| `NODE_ENV`                     |      No      | `production` (default), `development` or `test`                                                                                                                                                          |
+| `LOG_LEVEL`                    |      No      | `fatal`, `error`, `warn`, `info` (default), `debug`, `trace` or `silent`                                                                                                                                 |
+| `SERVE_STATIC`                 |      No      | `false` stops the API from serving the built web UI (default: served when present)                                                                                                                       |
+| `TRUST_PROXY`                  |      No      | Reverse proxies allowed to set the client address (see below)                                                                                                                                            |
+| `SESSION_IDLE_TIMEOUT_MINUTES` |      No      | Sign out sessions idle for this many minutes (default `480`, `0` disables)                                                                                                                               |
+| `BACKUP_BLOB_CONTAINER_URL`    |      No      | Azure Blob container URL with a SAS token: every snapshot is also copied there (see below)                                                                                                               |
 
 > When `APP_BASE_URL` starts with `https://`, session cookies automatically use the hardened `__Host-snow_bam_session` prefix (`HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`).
 
