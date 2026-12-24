@@ -33,8 +33,14 @@ export function ServiceNowSettingsTab({
     <div className="surface-card p-6 space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-medium mb-1">Instance URL</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="service-now-settings-tab-instanceUrl"
+          >
+            {t('connector.instanceUrl')}
+          </label>
           <NoAutofillInput
+            id="service-now-settings-tab-instanceUrl"
             name="cfg_snow_url"
             className="input-field w-full"
             value={snow.instanceUrl}
@@ -43,21 +49,33 @@ export function ServiceNowSettingsTab({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">Auth Mode</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="service-now-settings-tab-authMode"
+          >
+            {t('connector.authMode')}
+          </label>
           <select
+            id="service-now-settings-tab-authMode"
             className="input-field w-full"
             value={snow.authMode}
             onChange={(e) =>
               onSnowChange({ ...snow, authMode: e.target.value as ServiceNowConfig['authMode'] })
             }
           >
-            <option value="basic">Basic Auth</option>
-            <option value="oauth2_client_credentials">OAuth2 Client Credentials</option>
+            <option value="basic">{t('connector.basicAuth')}</option>
+            <option value="oauth2_client_credentials">{t('connector.oauthClient')}</option>
           </select>
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">Custom IT Domain Field</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="service-now-settings-tab-itDomainField"
+          >
+            {t('connector.itDomainField')}
+          </label>
           <NoAutofillInput
+            id="service-now-settings-tab-itDomainField"
             name="cfg_snow_it_domain_field"
             className="input-field w-full"
             value={snow.fields.itDomain}
@@ -67,10 +85,14 @@ export function ServiceNowSettingsTab({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">
-            Custom Business Criticality Field
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="service-now-settings-tab-criticalityField"
+          >
+            {t('connector.criticalityField')}
           </label>
           <NoAutofillInput
+            id="service-now-settings-tab-criticalityField"
             name="cfg_snow_criticality_field"
             className="input-field w-full"
             value={snow.fields.businessCriticality}
@@ -85,8 +107,14 @@ export function ServiceNowSettingsTab({
         {snow.authMode === 'basic' ? (
           <>
             <div>
-              <label className="block text-xs font-medium mb-1">Username</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="service-now-settings-tab-username"
+              >
+                {t('connector.username')}
+              </label>
               <NoAutofillInput
+                id="service-now-settings-tab-username"
                 name="cfg_snow_account"
                 lockUntilFocus
                 className="input-field w-full"
@@ -95,23 +123,35 @@ export function ServiceNowSettingsTab({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Password (write-only)</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="service-now-settings-tab-passwordWriteOnly"
+              >
+                {t('connector.passwordWriteOnly')}
+              </label>
               <NoAutofillInput
+                id="service-now-settings-tab-passwordWriteOnly"
                 name="cfg_snow_secret"
                 type="password"
                 lockUntilFocus
                 className="input-field w-full"
                 value={snowPass}
                 onChange={(e) => onSnowPassChange(e.target.value)}
-                placeholder={secrets?.password.masked ?? 'Enter password'}
+                placeholder={secrets?.password.masked ?? t('connector.enterPassword')}
               />
             </div>
           </>
         ) : (
           <>
             <div>
-              <label className="block text-xs font-medium mb-1">Client ID</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="service-now-settings-tab-clientId"
+              >
+                {t('connector.clientId')}
+              </label>
               <NoAutofillInput
+                id="service-now-settings-tab-clientId"
                 name="cfg_snow_client_id"
                 lockUntilFocus
                 className="input-field w-full"
@@ -120,15 +160,21 @@ export function ServiceNowSettingsTab({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Client Secret (write-only)</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="service-now-settings-tab-clientSecretWriteOnly"
+              >
+                {t('connector.clientSecretWriteOnly')}
+              </label>
               <NoAutofillInput
+                id="service-now-settings-tab-clientSecretWriteOnly"
                 name="cfg_snow_client_secret"
                 type="password"
                 lockUntilFocus
                 className="input-field w-full"
                 value={snowClientSecret}
                 onChange={(e) => onSnowClientSecretChange(e.target.value)}
-                placeholder={secrets?.clientSecret.masked ?? 'Enter client secret'}
+                placeholder={secrets?.clientSecret.masked ?? t('connector.enterClientSecret')}
               />
             </div>
           </>
@@ -139,8 +185,7 @@ export function ServiceNowSettingsTab({
             checked={snow.verifyTls}
             onChange={(e) => onSnowChange({ ...snow, verifyTls: e.target.checked })}
           />
-          Verify TLS certificate (recommended — uncheck only if using a self-signed endpoint without
-          a CA cert)
+          {t('connector.verifyTls')}
         </label>
         <div className="md:col-span-2 flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--border-color)] text-xs">
           <label className="flex items-center gap-2 font-medium">
@@ -171,10 +216,14 @@ export function ServiceNowSettingsTab({
           </label>
         </div>
         <div className="md:col-span-2">
-          <label className="block text-xs font-medium mb-1">
-            Custom CA Certificate (PEM, optional)
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="service-now-settings-tab-customCa"
+          >
+            {t('connector.customCa')}
           </label>
           <textarea
+            id="service-now-settings-tab-customCa"
             rows={4}
             spellCheck={false}
             className="input-field w-full font-mono text-[11px]"
@@ -183,8 +232,7 @@ export function ServiceNowSettingsTab({
             placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
           />
           <p className="text-[11px] text-[var(--text-secondary)] mt-1">
-            Paste your internal/corporate root or intermediate CA certificate to trust ServiceNow
-            while keeping TLS verification enabled.
+            {t('connector.snowCaHint')}
           </p>
         </div>
         <CmdbSchemaEditor snow={snow} onChange={onSnowChange} />
@@ -196,7 +244,7 @@ export function ServiceNowSettingsTab({
             void onSaveAndReload(
               '/api/v1/admin/settings/servicenow',
               { config: snow, secrets: { password: snowPass, clientSecret: snowClientSecret } },
-              'ServiceNow settings saved',
+              t('connector.snowSaved'),
             ).then(() => {
               onSnowPassChange('');
               onSnowClientSecretChange('');

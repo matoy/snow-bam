@@ -36,6 +36,7 @@ export function HelpCenterPage() {
           className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-secondary)]"
         />
         <input
+          aria-label={t('help.searchPlaceholder')}
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}

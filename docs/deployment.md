@@ -26,6 +26,7 @@ Because both environments pull from public GHCR, no Azure federated OIDC credent
 | `DEFAULT_CONNECTOR_MODE`   | `mock` (Dev) or `live` (Prod)                                                              |
 | `BOOTSTRAP_ADMIN_EMAIL`    | First-boot break-glass admin email                                                         |
 | `BOOTSTRAP_ADMIN_PASSWORD` | First-boot break-glass admin password (rotate/disable after Entra ID OIDC setup)           |
+| `TRUST_PROXY`              | Leave unset for App Service alone; `2` behind Front Door or Application Gateway            |
 
 ### 3. Health Check & Restart / Rollback
 
@@ -43,7 +44,7 @@ Because both environments pull from public GHCR, no Azure federated OIDC credent
    openssl rand -hex 32   # Use for APP_ENCRYPTION_KEY
    openssl rand -base64 36 # Use for SESSION_SECRET
    ```
-3. Terminate TLS in front of port `8080` using a reverse proxy (Caddy, Nginx, Traefik, or cloud load balancer) forwarding `X-Forwarded-Proto` and `Host` (used by CSRF `Origin`/`Referer` validation).
+3. Terminate TLS in front of port `8080` using a reverse proxy (Caddy, Nginx, Traefik, or cloud load balancer) forwarding `X-Forwarded-Proto` and `Host` (used by CSRF `Origin`/`Referer` validation), and declare it in [`TRUST_PROXY`](configuration.md#trusted-proxies), for example `TRUST_PROXY=1`.
 4. Start or upgrade:
    ```bash
    docker compose pull
@@ -69,7 +70,10 @@ Under **Admin Settings → Database & Snapshots**:
 - **Dry-run restore preview**: before applying any file import or snapshot restore, the UI calls `POST /api/v1/admin/db/import/preview` or `GET /api/v1/admin/db/snapshots/:id/preview` to display checksum verification status, table-by-table row count diffs (`Current / Backup / Delta`), and warnings (excluded secrets, acting admin preservation, large CMDB drops).
 - Async decompression enforces a **100 MiB anti zip-bomb limit** and the import/preview endpoints allow up to `50 MiB` upload payloads (while regular API routes remain capped at `2 MiB`).
 - Restores execute inside a single atomic PostgreSQL transaction, automatically capture a `pre_import` safety snapshot, and preserve the acting Global Admin's active session.
-- Legacy v1 backups without a `checksumSha256` field remain supported.
+- Audit logs and notifications are included. A restore **merges** audit logs: entries created after the backup are kept, and none is ever deleted. Notifications are replaced by those of the backup, for the users it contains; restoring an older backup that has none removes the existing ones.
+- Sessions, OIDC states, synchronization logs, the Centreon cache, and rate-limit counters are not included because they are rebuilt automatically.
+- Legacy v1 backups without a `checksumSha256` field, audit logs, or notifications remain supported.
+- Snapshots are stored in the same database. Keep an external copy as well (exported file, `pg_dump`, or Azure automated backups) to survive the loss of the database.
 
 ### 2. PostgreSQL Logical Backup (`pg_dump`)
 
@@ -82,6 +86,43 @@ gunzip -c snowbam-backup.sql.gz | docker compose exec -T postgres psql -U snowba
 ```
 
 > **Important:** Back up `APP_ENCRYPTION_KEY` securely outside the database. Without the exact master key, encrypted secrets stored in `app_settings` cannot be decrypted after a restore.
+
+## Upgrading PostgreSQL 16 to 18
+
+PostgreSQL cannot open the data files of another major version. The Compose file therefore uses a new volume, `snowbam_pgdata18`, and leaves the previous one, `snowbam_pgdata`, untouched.
+
+### Docker Compose
+
+Run these commands **while the PostgreSQL 16 container is still running**, before any `docker compose up`:
+
+```bash
+# 1. Stop the application, then back up the database outside the container
+docker compose stop snow-bam
+docker compose exec postgres pg_dump -U snowbam -d snowbam -Fc -f /tmp/snowbam.dump
+docker compose cp postgres:/tmp/snowbam.dump ./snowbam-pg16.dump
+
+# 2. Start PostgreSQL 18 on its new, empty volume (with the updated docker-compose.yml)
+docker compose up -d --wait postgres
+
+# 3. Restore
+docker compose cp ./snowbam-pg16.dump postgres:/tmp/snowbam.dump
+docker compose exec postgres pg_restore -U snowbam -d snowbam --exit-on-error --no-owner /tmp/snowbam.dump
+docker compose exec postgres vacuumdb -U snowbam -d snowbam --analyze-only
+
+# 4. Start the application and check it
+docker compose up -d --build --wait
+curl -fsS http://127.0.0.1:8080/readyz
+```
+
+Restore before starting the application: on an empty database it would create its own tables, and the restore would fail.
+
+If PostgreSQL 18 was already started by mistake, the PostgreSQL 16 data is still in `<project>_snowbam_pgdata`. Start a temporary `postgres:16-alpine` container on that volume to run `pg_dump`, then restore into an empty `snowbam_pgdata18` volume.
+
+To go back, restore the previous `docker-compose.yml` and run `docker compose up -d`: the old volume contains the data as it was before the upgrade. Delete it with `docker volume rm` only once the new version has been validated.
+
+### Azure Database for PostgreSQL Flexible Server
+
+Use the in-place **major version upgrade** from the Azure portal, on Dev first. Check that version 18 is offered in your region, take an on-demand backup, and plan a maintenance window because the server is unavailable during the upgrade. An in-place upgrade cannot be undone: rolling back means restoring the backup to a new server. Snow-BAM does not require a specific PostgreSQL version for this release, so this upgrade can be planned separately from the application deployment.
 
 ## Rollback
 

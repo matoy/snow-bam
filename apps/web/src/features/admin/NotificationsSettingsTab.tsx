@@ -43,7 +43,7 @@ export function NotificationsSettingsTab({
   return (
     <div className="space-y-6">
       <div className="surface-card p-6 space-y-4">
-        <h2 className="font-semibold text-base">Change &amp; Downtime Policy</h2>
+        <h2 className="font-semibold text-base">{t('notif.changePolicy')}</h2>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -68,12 +68,12 @@ export function NotificationsSettingsTab({
             void onSaveAndReload(
               '/api/v1/admin/settings/change-policy',
               policy,
-              'Change policy saved',
+              t('notif.policySaved'),
             )
           }
           className="btn-primary text-xs cursor-pointer"
         >
-          {t('common.save')} Policy
+          {t('common.save')} {t('notif.policy')}
         </button>
       </div>
 
@@ -93,28 +93,33 @@ export function NotificationsSettingsTab({
 
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium mb-1">{t('admin.ownerLevel')}</label>
+            <label
+              className="block text-xs font-medium mb-1"
+              htmlFor="notifications-settings-tab-ownerLevel"
+            >
+              {t('admin.ownerLevel')}
+            </label>
             <select
+              id="notifications-settings-tab-ownerLevel"
               className="input-field w-full md:max-w-md"
               value={notif.ownerLookupLevel}
               onChange={(e) =>
                 onNotifChange({ ...notif, ownerLookupLevel: e.target.value as OwnerLookupLevel })
               }
             >
-              <option value="business_app">Business Application</option>
-              <option value="business_service">Business Service (Environment)</option>
-              <option value="business_service_then_app">
-                Business Service → Business App fallback
-              </option>
-              <option value="business_app_then_service">
-                Business App → Business Service fallback
-              </option>
+              <option value="business_app">{t('notif.levelApp')}</option>
+              <option value="business_service">{t('notif.levelService')}</option>
+              <option value="business_service_then_app">{t('notif.levelServiceThenApp')}</option>
+              <option value="business_app_then_service">{t('notif.levelAppThenService')}</option>
             </select>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="flex items-center justify-between text-xs font-medium mb-1 gap-2">
+              <label
+                className="flex items-center justify-between text-xs font-medium mb-1 gap-2"
+                htmlFor="notifications-settings-tab-ownerFieldBusinessApp"
+              >
                 <span>{t('admin.ownerFieldBusinessApp')}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
@@ -135,6 +140,7 @@ export function NotificationsSettingsTab({
                 </span>
               </label>
               <NoAutofillInput
+                id="notifications-settings-tab-ownerFieldBusinessApp"
                 name="cfg_notif_owner_field_ba"
                 className="input-field w-full"
                 value={notif.ownerSnowFieldBusinessApp}
@@ -145,7 +151,10 @@ export function NotificationsSettingsTab({
               />
             </div>
             <div>
-              <label className="flex items-center justify-between text-xs font-medium mb-1 gap-2">
+              <label
+                className="flex items-center justify-between text-xs font-medium mb-1 gap-2"
+                htmlFor="notifications-settings-tab-ownerFieldBusinessService"
+              >
                 <span>{t('admin.ownerFieldBusinessService')}</span>
                 <span
                   className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
@@ -166,6 +175,7 @@ export function NotificationsSettingsTab({
                 </span>
               </label>
               <NoAutofillInput
+                id="notifications-settings-tab-ownerFieldBusinessService"
                 name="cfg_notif_owner_field_bs"
                 className="input-field w-full"
                 value={notif.ownerSnowFieldBusinessService}
@@ -230,10 +240,14 @@ export function NotificationsSettingsTab({
             </label>
           </div>
           <div className="max-w-sm">
-            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+            <label
+              className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1"
+              htmlFor="notifications-settings-tab-stakeholdersField"
+            >
               {t('admin.stakeholdersField')}
             </label>
             <NoAutofillInput
+              id="notifications-settings-tab-stakeholdersField"
               name="cfg_notif_stakeholders_field"
               className="input-field w-full text-xs"
               value={notif.stakeholdersSnowField}
@@ -243,10 +257,11 @@ export function NotificationsSettingsTab({
           </div>
           <NoAutofillInput
             name="cfg_notif_extra_recipients"
+            aria-label={t('notif.extraRecipients')}
             className="input-field w-full text-xs mt-2"
             value={extraEmailsText}
             onChange={(e) => onExtraEmailsTextChange(e.target.value)}
-            placeholder="Extra static emails (comma separated, e.g. cab@example.com)"
+            placeholder={t('notif.extraRecipients')}
           />
         </div>
 
@@ -257,7 +272,7 @@ export function NotificationsSettingsTab({
               checked={notif.inAppEnabled}
               onChange={(e) => onNotifChange({ ...notif, inAppEnabled: e.target.checked })}
             />
-            In-App Notifications (Bell drawer)
+            {t('notif.inApp')}
           </label>
 
           <div className="p-3 rounded-lg border border-[var(--border-color)] space-y-2">
@@ -269,15 +284,16 @@ export function NotificationsSettingsTab({
                   onNotifChange({ ...notif, smtp: { ...notif.smtp, enabled: e.target.checked } })
                 }
               />
-              SMTP Email
+              {t('notif.smtp')}
             </label>
             {notif.smtp.enabled && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <NoAutofillInput
                   name="cfg_smtp_host"
+                  aria-label={t('notif.smtpHost')}
                   lockUntilFocus
                   className="input-field"
-                  placeholder="SMTP host"
+                  placeholder={t('notif.smtpHost')}
                   value={notif.smtp.host}
                   onChange={(e) =>
                     onNotifChange({ ...notif, smtp: { ...notif.smtp, host: e.target.value } })
@@ -285,9 +301,10 @@ export function NotificationsSettingsTab({
                 />
                 <NoAutofillInput
                   name="cfg_smtp_port"
+                  aria-label={t('notif.port')}
                   type="number"
                   className="input-field"
-                  placeholder="Port"
+                  placeholder={t('notif.port')}
                   value={notif.smtp.port}
                   onChange={(e) =>
                     onNotifChange({
@@ -298,10 +315,11 @@ export function NotificationsSettingsTab({
                 />
                 <NoAutofillInput
                   name="cfg_smtp_secret"
+                  aria-label={t('notif.smtpPassword')}
                   type="password"
                   lockUntilFocus
                   className="input-field"
-                  placeholder={secrets?.smtpPassword.masked ?? 'SMTP password'}
+                  placeholder={secrets?.smtpPassword.masked ?? t('notif.smtpPassword')}
                   value={smtpPass}
                   onChange={(e) => onSmtpPassChange(e.target.value)}
                 />
@@ -321,15 +339,16 @@ export function NotificationsSettingsTab({
                   })
                 }
               />
-              Microsoft Graph API (M365 sendMail)
+              {t('notif.graph')}
             </label>
             {notif.graphApiM365.enabled && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 <NoAutofillInput
                   name="cfg_graph_tenant"
+                  aria-label={t('notif.tenantId')}
                   lockUntilFocus
                   className="input-field"
-                  placeholder="Tenant ID"
+                  placeholder={t('notif.tenantId')}
                   value={notif.graphApiM365.tenantId}
                   onChange={(e) =>
                     onNotifChange({
@@ -340,9 +359,10 @@ export function NotificationsSettingsTab({
                 />
                 <NoAutofillInput
                   name="cfg_graph_client"
+                  aria-label={t('connector.clientId')}
                   lockUntilFocus
                   className="input-field"
-                  placeholder="Client ID"
+                  placeholder={t('connector.clientId')}
                   value={notif.graphApiM365.clientId}
                   onChange={(e) =>
                     onNotifChange({
@@ -353,9 +373,10 @@ export function NotificationsSettingsTab({
                 />
                 <NoAutofillInput
                   name="cfg_graph_sender"
+                  aria-label={t('notif.senderUpn')}
                   lockUntilFocus
                   className="input-field"
-                  placeholder="Sender UPN (noreply@example.com)"
+                  placeholder={t('notif.senderUpn')}
                   value={notif.graphApiM365.senderUpn}
                   onChange={(e) =>
                     onNotifChange({
@@ -366,10 +387,11 @@ export function NotificationsSettingsTab({
                 />
                 <NoAutofillInput
                   name="cfg_graph_secret"
+                  aria-label={t('connector.clientSecret')}
                   type="password"
                   lockUntilFocus
                   className="input-field"
-                  placeholder={secrets?.graphClientSecret.masked ?? 'Client Secret'}
+                  placeholder={secrets?.graphClientSecret.masked ?? t('connector.clientSecret')}
                   value={graphSecret}
                   onChange={(e) => onGraphSecretChange(e.target.value)}
                 />
@@ -389,12 +411,13 @@ export function NotificationsSettingsTab({
                   })
                 }
               />
-              HTTP Webhook (Teams / Slack / Power Automate)
+              {t('notif.webhook')}
             </label>
             {notif.webhook.enabled && (
               <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                 <NoAutofillInput
                   name="cfg_webhook_url"
+                  aria-label={t('notif.webhook')}
                   className="input-field md:col-span-2"
                   placeholder="https://webhook.example.com/hook"
                   value={notif.webhook.url}
@@ -404,6 +427,7 @@ export function NotificationsSettingsTab({
                 />
                 <select
                   className="input-field"
+                  aria-label={t('admin.webhookFormat')}
                   value={notif.webhook.format}
                   onChange={(e) =>
                     onNotifChange({
@@ -415,7 +439,7 @@ export function NotificationsSettingsTab({
                     })
                   }
                 >
-                  <option value="generic">Generic JSON</option>
+                  <option value="generic">{t('notif.genericJson')}</option>
                   <option value="teams">Teams</option>
                   <option value="slack">Slack</option>
                 </select>
@@ -442,7 +466,7 @@ export function NotificationsSettingsTab({
                     webhookToken,
                   },
                 },
-                'Notification settings saved',
+                t('notif.saved'),
               ).then(() => {
                 onSmtpPassChange('');
                 onGraphSecretChange('');
@@ -458,7 +482,7 @@ export function NotificationsSettingsTab({
             onClick={() => void onRunTest('/api/v1/admin/test/notification')}
             className="btn-secondary text-sm cursor-pointer"
           >
-            Send Test
+            {t('notif.sendTest')}
           </button>
         </div>
       </form>

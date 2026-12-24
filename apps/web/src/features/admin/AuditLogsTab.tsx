@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { AuditLogRow } from './types';
+import { formatDateTime } from '../../i18n/format';
 
 interface AuditLogsTabProps {
   rows: AuditLogRow[];
@@ -27,11 +28,11 @@ export function AuditLogsTab({ rows }: AuditLogsTabProps) {
         <tbody className="divide-y divide-[var(--border-color)]">
           {rows.map((row) => (
             <tr key={row.id}>
-              <td className="px-4 py-2 whitespace-nowrap">
-                {new Date(row.createdAt).toLocaleString()}
-              </td>
+              <td className="px-4 py-2 whitespace-nowrap">{formatDateTime(row.createdAt)}</td>
               <td className="px-4 py-2">{row.actorEmail ?? t('admin.auditSystemActor')}</td>
-              <th className="px-4 py-2 font-mono font-medium">{row.action}</th>
+              <th scope="row" className="px-4 py-2 font-mono font-medium">
+                {row.action}
+              </th>
               <td className="px-4 py-2">
                 {row.targetType} {row.targetId ? `(${row.targetId})` : ''}
               </td>

@@ -2,11 +2,11 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AuthUser } from '@snow-bam/shared';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { resetEnvCache } from '../config.js';
 import { closeDb, getDb } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
-import { users } from '../db/schema.js';
+import { auditLogs, notifications, users } from '../db/schema.js';
 import {
   MAX_BACKUP_DECOMPRESSED_BYTES,
   computeBackupChecksum,
@@ -203,6 +203,60 @@ describe.skipIf(!hasDatabase)('backup.service PostgreSQL roundtrip & integrity',
 
     if (restored.safetySnapshotId) {
       await deleteDatabaseSnapshot(restored.safetySnapshotId);
+    }
+  });
+
+  it('merges audit entries and restores notifications without losing existing history', async () => {
+    const db = getDb();
+    const entry = (action: string) => ({
+      actorUserId: actor.id,
+      actorEmail: actor.email,
+      action,
+      targetType: 'test',
+    });
+    const [exported, deletedLater] = await db
+      .insert(auditLogs)
+      .values([entry('backup.test.exported'), entry('backup.test.deleted_later')])
+      .returning();
+    const [notification] = await db
+      .insert(notifications)
+      .values({ recipientUserId: actor.id, title: 'Backup test', body: 'Body' })
+      .returning();
+    const backup = JSON.parse(JSON.stringify(await exportDatabaseBackup(true))) as Awaited<
+      ReturnType<typeof exportDatabaseBackup>
+    >;
+
+    await db.delete(auditLogs).where(eq(auditLogs.id, deletedLater!.id));
+    await db.delete(notifications).where(eq(notifications.id, notification!.id));
+    const [newer] = await db.insert(auditLogs).values(entry('backup.test.newer')).returning();
+
+    const preview = await previewDatabaseBackup(backup, actor);
+    expect(preview.tables.find((t) => t.table === 'audit_logs')?.delta).toBe(1);
+
+    const restored = await importDatabaseBackup(backup, actor);
+    expect(restored.rowCounts.audit_logs).toBe(1);
+
+    const ids = [exported!.id, deletedLater!.id, newer!.id];
+    const audits = await db.select().from(auditLogs).where(inArray(auditLogs.id, ids));
+    expect(audits).toHaveLength(3);
+    expect(audits.every((a) => a.actorUserId === actor.id)).toBe(true);
+    expect(
+      await db.select().from(notifications).where(eq(notifications.id, notification!.id)),
+    ).toHaveLength(1);
+
+    // Backups made before these tables existed keep a valid checksum and leave history untouched
+    const olderTables = { ...backup.tables };
+    delete olderTables.audit_logs;
+    delete olderTables.notifications;
+    const olderRestore = await importDatabaseBackup(
+      { ...backup, tables: olderTables, checksumSha256: computeBackupChecksum(olderTables) },
+      actor,
+    );
+    expect(await db.select().from(auditLogs).where(inArray(auditLogs.id, ids))).toHaveLength(3);
+
+    await db.delete(auditLogs).where(inArray(auditLogs.id, ids));
+    for (const id of [restored.safetySnapshotId, olderRestore.safetySnapshotId]) {
+      if (id) await deleteDatabaseSnapshot(id);
     }
   });
 

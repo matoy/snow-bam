@@ -9,6 +9,9 @@ const runAutoServiceNowSyncMock = vi.fn();
 const runAutoCentreonSyncMock = vi.fn();
 const createDatabaseSnapshotMock = vi.fn();
 const pruneExpiredAuthStateMock = vi.fn();
+const getLastSyncRunStartMock = vi.fn();
+const getLastScheduledSnapshotDateMock = vi.fn();
+const withAdvisoryLockMock = vi.fn();
 
 vi.mock('./settings.service.js', () => ({
   getServiceNowConfig: () => getServiceNowConfigMock(),
@@ -18,17 +21,28 @@ vi.mock('./settings.service.js', () => ({
 }));
 
 vi.mock('./sync.service.js', () => ({
+  getLastSyncRunStart: (...args: unknown[]) => getLastSyncRunStartMock(...args),
   hasActiveSyncRun: (...args: unknown[]) => hasActiveSyncRunMock(...args),
   runAutoServiceNowSync: () => runAutoServiceNowSyncMock(),
   runAutoCentreonSync: () => runAutoCentreonSyncMock(),
 }));
 
 vi.mock('./backup.service.js', () => ({
+  getLastScheduledSnapshotDate: () => getLastScheduledSnapshotDateMock(),
   createDatabaseSnapshot: (...args: unknown[]) => createDatabaseSnapshotMock(...args),
 }));
 
 vi.mock('../security/auth.js', () => ({
   pruneExpiredAuthState: () => pruneExpiredAuthStateMock(),
+}));
+
+vi.mock('../security/rate-limit-store.js', () => ({
+  pruneExpiredRateLimits: () => Promise.resolve(),
+}));
+
+vi.mock('../db/advisory-lock.js', () => ({
+  ADVISORY_LOCKS: { serviceNowSync: 1, centreonSync: 2, dbSnapshot: 3 },
+  withAdvisoryLock: (...args: unknown[]) => withAdvisoryLockMock(...args),
 }));
 
 import {
@@ -56,6 +70,12 @@ describe('scheduler.service', () => {
       intervalHours: 1,
     });
     hasActiveSyncRunMock.mockResolvedValue(false);
+    getLastSyncRunStartMock.mockResolvedValue(null);
+    getLastScheduledSnapshotDateMock.mockResolvedValue(null);
+    withAdvisoryLockMock.mockImplementation(async (_key: number, task: () => Promise<unknown>) => ({
+      acquired: true,
+      result: await task(),
+    }));
     runAutoServiceNowSyncMock.mockResolvedValue(undefined);
     runAutoCentreonSyncMock.mockResolvedValue(undefined);
     createDatabaseSnapshotMock.mockResolvedValue({});
@@ -108,6 +128,34 @@ describe('scheduler.service', () => {
     expect(getSchedulerStatus().serviceNow.lastStatus).toBe('failed');
     expect(getSchedulerStatus().serviceNow.lastError).toBe('SNOW timeout');
     expect(logger.warn).toHaveBeenCalled();
+  });
+
+  it('does not repeat a run already started or completed by another instance', async () => {
+    await startBackgroundSchedulers();
+    withAdvisoryLockMock.mockResolvedValueOnce({ acquired: false });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(getSchedulerStatus().centreon.lastError).toBe('Currently running on another instance');
+
+    getLastSyncRunStartMock.mockResolvedValue(new Date(Date.now() + 10_000));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(getSchedulerStatus().centreon.lastStatus).toBe('skipped');
+    expect(runAutoCentreonSyncMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(runAutoCentreonSyncMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('recovers when settings cannot be read during a tick', async () => {
+    await startBackgroundSchedulers({ info: vi.fn(), warn: vi.fn() });
+    getConnectorModeMock.mockRejectedValueOnce(new Error('database restarting'));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(getSchedulerStatus().centreon).toMatchObject({
+      lastStatus: 'failed',
+      lastError: 'database restarting',
+      running: false,
+    });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(runAutoCentreonSyncMock).toHaveBeenCalledTimes(1);
   });
 
   it('disables schedules when rescheduling with autoSyncEnabled=false', async () => {

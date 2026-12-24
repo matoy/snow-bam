@@ -130,6 +130,7 @@ export function StickyNoteNode({ data, selected }: NodeProps<Node<AnnotationNode
       {editing ? (
         <div className="nodrag nowheel flex flex-col gap-1.5 flex-1">
           <input
+            aria-label={t('canvas.titlePlaceholder')}
             type="text"
             autoFocus
             value={a.title ?? ''}
@@ -138,6 +139,7 @@ export function StickyNoteNode({ data, selected }: NodeProps<Node<AnnotationNode
             className="w-full bg-white/75 rounded px-1.5 py-0.5 font-bold text-xs outline-none border border-slate-400/40"
           />
           <textarea
+            aria-label={t('canvas.noteText')}
             value={a.content}
             onChange={(e) => data.onPatch?.(a.id, { content: e.target.value })}
             onBlur={() => setEditing(false)}
@@ -238,7 +240,15 @@ export function HaPoolFrameNode({ data, selected }: NodeProps<Node<HaPoolNodeDat
         className="!w-2.5 !h-2.5 !bg-[var(--accent)] !border-white"
       />
       <div
+        role="button"
+        tabIndex={0}
         onClick={(e) => {
+          e.stopPropagation();
+          data.onSelect?.(group.id);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
           e.stopPropagation();
           data.onSelect?.(group.id);
         }}

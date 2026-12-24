@@ -4,7 +4,7 @@ import { resetEnvCache } from '../config.js';
 import { buildApp } from '../app.js';
 import { closeDb, getDb } from '../db/client.js';
 import { runMigrations } from '../db/migrate.js';
-import { oidcAuthStates, userSessions, users } from '../db/schema.js';
+import { oidcAuthStates, userSessions, users, rateLimitCounters } from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import {
   HOST_SESSION_COOKIE_NAME,
@@ -204,6 +204,8 @@ describe.skipIf(!hasDatabase)('Auth security DB & HTTP hardening', () => {
 
   afterAll(async () => {
     if (app) await app.close();
+    // Counters are stored in PostgreSQL, so an exhausted login limit would leak into other files
+    await getDb().delete(rateLimitCounters);
     await closeDb();
   });
 

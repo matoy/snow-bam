@@ -1,10 +1,9 @@
 import { eq } from 'drizzle-orm';
+import { ADVISORY_LOCKS } from './advisory-lock.js';
 import { getDb, getPool } from './client.js';
 import { users } from './schema.js';
 import { hashPassword } from '../security/crypto.js';
 import { getEnv } from '../config.js';
-
-const MIGRATION_LOCK_KEY = 738492011;
 
 const INIT_SQL = `
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
@@ -350,16 +349,24 @@ CREATE TABLE IF NOT EXISTS db_snapshots (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS db_snapshots_created_at_idx ON db_snapshots (created_at DESC);
+
+CREATE UNLOGGED TABLE IF NOT EXISTS rate_limit_counters (
+  key text PRIMARY KEY,
+  hits integer NOT NULL,
+  reset_at timestamptz NOT NULL
+);
 `;
 
 export async function runMigrations(): Promise<void> {
   const pool = getPool();
   const client = await pool.connect();
   try {
-    await client.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+    await client.query('SELECT pg_advisory_lock($1)', [ADVISORY_LOCKS.migrations]);
     await client.query(INIT_SQL);
   } finally {
-    await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]).catch(() => {});
+    await client
+      .query('SELECT pg_advisory_unlock($1)', [ADVISORY_LOCKS.migrations])
+      .catch(() => {});
     client.release();
   }
 
@@ -400,7 +407,7 @@ export async function ensureBootstrapAdmin(): Promise<void> {
     status: 'ACTIVE',
     globalRole: 'GLOBAL_ADMIN',
     isLocalAccount: true,
-    passwordHash: hashPassword(env.BOOTSTRAP_ADMIN_PASSWORD),
+    passwordHash: await hashPassword(env.BOOTSTRAP_ADMIN_PASSWORD),
     locale: 'en',
     theme: 'light',
   });

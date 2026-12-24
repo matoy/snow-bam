@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseTrustProxy, type TrustProxySetting } from './security/client-ip.js';
 
 const EnvSchema = z.object({
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
@@ -14,6 +15,8 @@ const EnvSchema = z.object({
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   DEFAULT_CONNECTOR_MODE: z.enum(['mock', 'live']).default('mock'),
   SERVE_STATIC: z.string().optional(),
+  TRUST_PROXY: z.string().optional(),
+  WEBSITE_SITE_NAME: z.string().optional(), // set by Azure App Service
 });
 
 export type AppEnv = z.infer<typeof EnvSchema>;
@@ -32,6 +35,11 @@ export function getEnv(): AppEnv {
     cachedEnv = parsed.data;
   }
   return cachedEnv;
+}
+
+export function getTrustProxy(): TrustProxySetting {
+  const env = getEnv();
+  return parseTrustProxy(env.TRUST_PROXY, Boolean(env.WEBSITE_SITE_NAME));
 }
 
 export function resetEnvCache(): void {

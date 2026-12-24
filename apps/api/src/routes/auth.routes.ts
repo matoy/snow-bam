@@ -64,7 +64,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         !row.isLocalAccount ||
         !row.passwordHash ||
         row.status !== 'ACTIVE' ||
-        !verifyPassword(parsed.data.password, row.passwordHash)
+        !(await verifyPassword(parsed.data.password, row.passwordHash))
       ) {
         return reply.code(401).send({ error: 'Invalid email or password' });
       }

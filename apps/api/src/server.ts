@@ -8,6 +8,7 @@ import {
   startBackgroundSchedulers,
   stopBackgroundSchedulers,
 } from './services/scheduler.service.js';
+import { startHealthCacheSync } from './services/health-cache-sync.js';
 import { getBuildInfo } from './services/version.service.js';
 
 async function start() {
@@ -26,12 +27,14 @@ async function start() {
   }
 
   const app = await buildApp();
+  const stopHealthCacheSync = startHealthCacheSync(app.log);
   await startBackgroundSchedulers(app.log);
 
   const shutdown = async (signal: string) => {
     app.log.info({ signal }, 'Shutting down Snow-BAM');
     stopBackgroundSchedulers();
     await app.close();
+    await stopHealthCacheSync();
     await closeDb();
     process.exit(0);
   };

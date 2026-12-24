@@ -1,10 +1,6 @@
 import {
-  LB_REFERENCE_CLASS_FIELD,
-  LB_SERVICE_CLASS,
-  extractDeviceType,
   resolveEffectiveCmdbSchema,
   type ChangeRequestInfo,
-  type CmdbRelationRule,
   type CmdbSchemaConfig,
   type OwnerLookupLevel,
   type ServiceNowConfig,
@@ -12,11 +8,12 @@ import {
 import { sanitizeExternalUrl, stripTrailingSlash } from '../../security/url.js';
 import { formatHttpError } from '../../security/http-client.js';
 import { SnowHttpClient, type SnowCredentials } from './client.js';
+import { enrichCmdbItems } from './enrichment.js';
+import { expandComponentFrontier, fetchRelationsForRules } from './relations.js';
 import {
   buildCiSysparmFields,
   buildRulesByType,
   buildSnowDeepLink,
-  classifySnowKind,
   deduplicateRelations,
   mapSnowRecord,
   relationMatchesClassFilters,
@@ -72,6 +69,10 @@ export class LiveSnowConnector implements SnowConnector {
     this.baseUrl = stripTrailingSlash(cleaned);
     this.schema = resolveEffectiveCmdbSchema(config);
     this.client = new SnowHttpClient(this.baseUrl, config, credentials);
+  }
+
+  private get context() {
+    return { client: this.client, config: this.config, schema: this.schema };
   }
 
   private tableGet(table: string, params: Record<string, string>) {
@@ -145,170 +146,6 @@ export class LiveSnowConnector implements SnowConnector {
       );
   }
 
-  private async enrichNetgearItems(items: RawCmdbItem[]): Promise<RawCmdbItem[]> {
-    const netTable = this.config.tables.networkDevice || 'cmdb_ci_netgear';
-    const targetIds = items
-      .filter((i) => i.sysClassName.toLowerCase() === netTable.toLowerCase())
-      .map((i) => i.sysId);
-    if (targetIds.length === 0) return items;
-
-    const extraRows = await runAdaptiveChunks(
-      Array.from(new Set(targetIds)),
-      80,
-      10,
-      (chunk) =>
-        this.tableGetAll(
-          netTable,
-          {
-            sysparm_query: `sys_idIN${chunk.join(',')}`,
-            sysparm_fields: 'sys_id,device_type,is_stack',
-          },
-          250,
-        ),
-      4,
-    );
-
-    const extraBySysId = new Map<string, Record<string, unknown>>();
-    for (const row of extraRows) {
-      const sid = getSnowRawValue(row, 'sys_id');
-      if (sid) extraBySysId.set(sid, row);
-    }
-
-    return items.map((item) => {
-      const extra = extraBySysId.get(item.sysId);
-      if (!extra) return item;
-      const mergedAttrs: Record<string, unknown> = {
-        ...item.attributes,
-        ...(extra.device_type !== undefined ? { device_type: extra.device_type } : {}),
-        ...(extra.is_stack !== undefined ? { is_stack: extra.is_stack } : {}),
-      };
-      const deviceType = extractDeviceType(mergedAttrs);
-      return {
-        ...item,
-        attributes: mergedAttrs,
-        kind: classifySnowKind(item.sysClassName, item.category, this.schema, deviceType),
-      };
-    });
-  }
-
-  private async enrichBusinessServiceItems(items: RawCmdbItem[]): Promise<RawCmdbItem[]> {
-    const bsTable = this.config.tables.businessService || 'cmdb_ci_service';
-    const targetIds = items
-      .filter(
-        (i) =>
-          i.sysClassName.toLowerCase() === bsTable.toLowerCase() || i.kind === 'business_service',
-      )
-      .map((i) => i.sysId);
-    if (targetIds.length === 0) return items;
-
-    const extraRows = await runAdaptiveChunks(
-      Array.from(new Set(targetIds)),
-      80,
-      10,
-      (chunk) =>
-        this.tableGetAll(
-          bsTable,
-          {
-            sysparm_query: `sys_idIN${chunk.join(',')}`,
-            sysparm_fields: 'sys_id,used_for,environment',
-          },
-          250,
-        ),
-      4,
-    );
-
-    const extraBySysId = new Map<string, Record<string, unknown>>();
-    for (const row of extraRows) {
-      const sid = getSnowRawValue(row, 'sys_id');
-      if (sid) extraBySysId.set(sid, row);
-    }
-
-    return items.map((item) => {
-      const extra = extraBySysId.get(item.sysId);
-      if (!extra) return item;
-      const mergedAttrs: Record<string, unknown> = {
-        ...item.attributes,
-        ...(extra.used_for !== undefined ? { used_for: extra.used_for } : {}),
-        ...(extra.environment !== undefined ? { environment: extra.environment } : {}),
-      };
-      return {
-        ...item,
-        attributes: mergedAttrs,
-        environmentName:
-          getSnowStr(extra, 'used_for') ?? getSnowStr(extra, 'environment') ?? item.environmentName,
-      };
-    });
-  }
-
-  private async enrichLoadBalancerServices(items: RawCmdbItem[]): Promise<RawCmdbItem[]> {
-    const ids = [
-      ...new Set(
-        items.filter((item) => item.sysClassName === LB_SERVICE_CLASS).map((item) => item.sysId),
-      ),
-    ];
-    if (ids.length === 0) return items;
-    const rows = await runAdaptiveChunks(
-      ids,
-      80,
-      10,
-      (chunk) =>
-        this.tableGetAll(
-          LB_SERVICE_CLASS,
-          {
-            sysparm_query: `sys_idIN${chunk.join(',')}`,
-            sysparm_fields: `sys_id,load_balancer,${LB_REFERENCE_CLASS_FIELD}`,
-          },
-          250,
-        ),
-      4,
-    );
-    const rowsById = new Map(rows.map((row) => [getSnowRawValue(row, 'sys_id'), row]));
-    const unresolvedIds = [
-      ...new Set(
-        rows.flatMap((row) => {
-          const ref = getSnowRawValue(row, 'load_balancer');
-          return ref &&
-            /^[a-f0-9]{32}$/i.test(ref) &&
-            !getSnowRawValue(row, LB_REFERENCE_CLASS_FIELD)
-            ? [ref]
-            : [];
-        }),
-      ),
-    ];
-    const owners = await runAdaptiveChunks(
-      unresolvedIds,
-      80,
-      10,
-      (chunk) =>
-        this.tableGetAll(
-          this.config.tables.genericCi,
-          {
-            sysparm_query: `sys_idIN${chunk.join(',')}`,
-            sysparm_fields: 'sys_id,sys_class_name',
-          },
-          250,
-        ),
-      4,
-    );
-    const ownersById = new Map(
-      owners.map((row) => [getSnowRawValue(row, 'sys_id'), getSnowRawValue(row, 'sys_class_name')]),
-    );
-    return items.map((item) => {
-      const row = rowsById.get(item.sysId);
-      if (!row) return item;
-      const ref = getSnowRawValue(row, 'load_balancer');
-      return {
-        ...item,
-        attributes: {
-          ...item.attributes,
-          load_balancer: ref,
-          [LB_REFERENCE_CLASS_FIELD]:
-            getSnowRawValue(row, LB_REFERENCE_CLASS_FIELD) ?? ownersById.get(ref) ?? null,
-        },
-      };
-    });
-  }
-
   private async fetchItemsBySysIds(sysIds: string[]): Promise<RawCmdbItem[]> {
     const unique = Array.from(new Set(sysIds.filter(Boolean)));
     if (unique.length === 0) return [];
@@ -339,111 +176,7 @@ export class LiveSnowConnector implements SnowConnector {
       .map((r) =>
         mapSnowRecord(r, this.config.tables.genericCi, this.baseUrl, this.config, this.schema),
       );
-    const withNetgear = await this.enrichNetgearItems(mapped);
-    return this.enrichLoadBalancerServices(await this.enrichBusinessServiceItems(withNetgear));
-  }
-
-  private async fetchRelationsByIds(
-    field: 'parent' | 'child',
-    sysIds: string[],
-    relationTypeName: string,
-    concurrency = 4,
-  ): Promise<RawCmdbRelation[]> {
-    const unique = Array.from(new Set(sysIds.filter(Boolean)));
-    if (unique.length === 0) return [];
-    return runAdaptiveChunks(
-      unique,
-      80,
-      10,
-      async (chunk) => {
-        const rows = await this.tableGetAll(
-          this.config.tables.relationships,
-          {
-            sysparm_query: `${field}IN${chunk.join(',')}^type.name=${relationTypeName}`,
-            sysparm_fields: 'parent,child,type',
-          },
-          1000,
-        );
-        const rels: RawCmdbRelation[] = [];
-        for (const r of rows) {
-          const parentSysId = getSnowRawValue(r, 'parent');
-          const childSysId = getSnowRawValue(r, 'child');
-          const relationType = getSnowStr(r, 'type');
-          if (parentSysId && childSysId && relationType) {
-            rels.push({ parentSysId, childSysId, relationType });
-          }
-        }
-        return rels;
-      },
-      concurrency,
-    );
-  }
-
-  private async fetchRelationsForRules(
-    seedIds: string[],
-    rules: CmdbRelationRule[],
-    concurrency = 4,
-  ): Promise<{ relations: RawCmdbRelation[]; discoveredIds: Set<string> }> {
-    const uniqueSeeds = Array.from(new Set(seedIds.filter(Boolean)));
-    const seedSet = new Set(uniqueSeeds);
-    const relations: RawCmdbRelation[] = [];
-    const discoveredIds = new Set<string>();
-    if (uniqueSeeds.length === 0 || rules.length === 0) return { relations, discoveredIds };
-
-    const tasks: Array<Promise<{ dir: 'parent' | 'child'; rels: RawCmdbRelation[] }>> = [];
-    for (const rule of rules) {
-      if (!rule.enabled || !rule.relationType.trim()) continue;
-      if (rule.direction === 'parent_to_child' || rule.direction === 'both') {
-        tasks.push(
-          this.fetchRelationsByIds('parent', uniqueSeeds, rule.relationType, concurrency).then(
-            (rels) => ({ dir: 'parent' as const, rels }),
-          ),
-        );
-      }
-      if (rule.direction === 'child_to_parent' || rule.direction === 'both') {
-        tasks.push(
-          this.fetchRelationsByIds('child', uniqueSeeds, rule.relationType, concurrency).then(
-            (rels) => ({ dir: 'child' as const, rels }),
-          ),
-        );
-      }
-    }
-
-    const results = await Promise.all(tasks);
-    for (const { dir, rels } of results) {
-      for (const rel of rels) {
-        relations.push(rel);
-        if (dir === 'parent' && seedSet.has(rel.parentSysId)) discoveredIds.add(rel.childSysId);
-        else if (dir === 'child' && seedSet.has(rel.childSysId)) discoveredIds.add(rel.parentSysId);
-      }
-    }
-    return { relations, discoveredIds };
-  }
-
-  private async expandComponentFrontier(
-    initialIds: Set<string>,
-    rules: CmdbRelationRule[],
-    excludedIds: Set<string>,
-    concurrency: number,
-  ): Promise<{ relations: RawCmdbRelation[]; componentIds: Set<string> }> {
-    const relations: RawCmdbRelation[] = [];
-    const componentIds = new Set<string>(initialIds);
-    let frontier = Array.from(initialIds);
-    const visited = new Set<string>(frontier);
-    for (let depth = 0; depth < this.schema.maxTraversalDepth && frontier.length > 0; depth += 1) {
-      const stepRes = await this.fetchRelationsForRules(frontier, rules, concurrency);
-      for (const rel of stepRes.relations) relations.push(rel);
-      const nextFrontier: string[] = [];
-      for (const id of stepRes.discoveredIds) {
-        componentIds.add(id);
-        if (!visited.has(id) && !excludedIds.has(id)) {
-          visited.add(id);
-          nextFrontier.push(id);
-        }
-      }
-      frontier = nextFrontier;
-    }
-    return { relations, componentIds };
+    return enrichCmdbItems(this.context, mapped);
   }
 
   async fetchFullCatalogGraph(
@@ -472,12 +205,14 @@ export class LiveSnowConnector implements SnowConnector {
       percent: 20,
     });
     const [envResult, diResult] = await Promise.all([
-      this.fetchRelationsForRules(
+      fetchRelationsForRules(
+        this.context,
         appSysIds,
         enabledRules.filter((r) => r.role === 'app_to_environment'),
         4,
       ),
-      this.fetchRelationsForRules(
+      fetchRelationsForRules(
+        this.context,
         appSysIds,
         enabledRules.filter((r) => r.role === 'data_interface'),
         4,
@@ -508,13 +243,15 @@ export class LiveSnowConnector implements SnowConnector {
       percent: 40,
     });
 
-    const level1Res = await this.fetchRelationsForRules(
+    const level1Res = await fetchRelationsForRules(
+      this.context,
       [...envSysIds, ...appsWithoutEnv],
       enabledRules.filter((r) => r.role === 'environment_to_component'),
       4,
     );
     allRels.push(...level1Res.relations);
-    const expanded = await this.expandComponentFrontier(
+    const expanded = await expandComponentFrontier(
+      this.context,
       level1Res.discoveredIds,
       enabledRules.filter((r) => r.role === 'component_to_component'),
       appSysIdSet,
@@ -580,12 +317,14 @@ export class LiveSnowConnector implements SnowConnector {
     );
     const enabledRules = this.schema.relations.filter((r) => r.enabled);
     const [envRes, diRes] = await Promise.all([
-      this.fetchRelationsForRules(
+      fetchRelationsForRules(
+        this.context,
         [appSysId],
         enabledRules.filter((r) => r.role === 'app_to_environment'),
         2,
       ),
-      this.fetchRelationsForRules(
+      fetchRelationsForRules(
+        this.context,
         [appSysId],
         enabledRules.filter((r) => r.role === 'data_interface'),
         2,
@@ -593,12 +332,14 @@ export class LiveSnowConnector implements SnowConnector {
     ]);
     const envIds = Array.from(envRes.discoveredIds);
     const diIds = Array.from(diRes.discoveredIds);
-    const level1Res = await this.fetchRelationsForRules(
+    const level1Res = await fetchRelationsForRules(
+      this.context,
       envIds.length > 0 ? envIds : [appSysId],
       enabledRules.filter((r) => r.role === 'environment_to_component'),
       2,
     );
-    const expanded = await this.expandComponentFrontier(
+    const expanded = await expandComponentFrontier(
+      this.context,
       level1Res.discoveredIds,
       enabledRules.filter((r) => r.role === 'component_to_component'),
       new Set([appSysId]),
@@ -652,9 +393,7 @@ export class LiveSnowConnector implements SnowConnector {
       .map((r) =>
         mapSnowRecord(r, this.config.tables.genericCi, this.baseUrl, this.config, this.schema),
       );
-    return this.enrichLoadBalancerServices(
-      await this.enrichBusinessServiceItems(await this.enrichNetgearItems(mapped)),
-    );
+    return enrichCmdbItems(this.context, mapped);
   }
 
   listUpcomingChangeRequests(limit = 100): Promise<ChangeRequestInfo[]> {

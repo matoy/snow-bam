@@ -102,11 +102,12 @@ export function GlobalUsersSection({
           className="min-w-[260px]"
         />
         <select
+          aria-label={t('governance.globalRole')}
           value={inviteGlobalRole}
           onChange={(e) => onInviteGlobalRoleChange(e.target.value as GlobalRole | '')}
           className="input-field text-xs"
         >
-          <option value="">No global role</option>
+          <option value="">{t('governance.noGlobalRole')}</option>
           <option value="GLOBAL_READER">GLOBAL_READER</option>
           <option value="GLOBAL_EDITOR">GLOBAL_EDITOR</option>
           <option value="GLOBAL_ADMIN">GLOBAL_ADMIN</option>
@@ -130,6 +131,7 @@ export function GlobalUsersSection({
           className="input-field text-xs flex-1 min-w-[200px]"
         />
         <select
+          aria-label={t('common.status')}
           value={userStatusFilter}
           onChange={(e) =>
             setUserStatusFilter(e.target.value as '' | 'ACTIVE' | 'INVITED' | 'DISABLED')
@@ -142,6 +144,7 @@ export function GlobalUsersSection({
           <option value="DISABLED">{t('governance.disabled')}</option>
         </select>
         <select
+          aria-label={t('governance.globalRole')}
           value={userRoleFilter}
           onChange={(e) =>
             setUserRoleFilter(
@@ -157,6 +160,7 @@ export function GlobalUsersSection({
           <option value="GLOBAL_ADMIN">GLOBAL_ADMIN</option>
         </select>
         <select
+          aria-label={t('governance.domains')}
           value={userDomainFilter}
           onChange={(e) => {
             const next = e.target.value;
@@ -179,6 +183,7 @@ export function GlobalUsersSection({
           ))}
         </select>
         <select
+          aria-label={t('governance.teams')}
           value={userTeamFilter}
           onChange={(e) => setUserTeamFilter(e.target.value)}
           className="input-field text-xs"
@@ -219,10 +224,10 @@ export function GlobalUsersSection({
         <table className="w-full text-xs text-left">
           <thead className="bg-[var(--bg-subtle)] uppercase text-[var(--text-secondary)]">
             <tr>
-              <th className="px-3 py-2">Email</th>
-              <th className="px-3 py-2">Name</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">Global Role</th>
+              <th className="px-3 py-2">{t('governance.email')}</th>
+              <th className="px-3 py-2">{t('common.name')}</th>
+              <th className="px-3 py-2">{t('common.status')}</th>
+              <th className="px-3 py-2">{t('governance.globalRole')}</th>
               <th className="px-3 py-2 text-right">{t('common.actions')}</th>
             </tr>
           </thead>
@@ -240,7 +245,9 @@ export function GlobalUsersSection({
                     : 'bg-[var(--status-critical-bg)] text-[var(--status-critical)]';
               return (
                 <tr key={u.id} className={isDisabled ? 'opacity-70' : undefined}>
-                  <th className="px-3 py-2 font-medium">{u.email}</th>
+                  <th scope="row" className="px-3 py-2 font-medium">
+                    {u.email}
+                  </th>
                   <td className="px-3 py-2">{u.displayName}</td>
                   <td className="px-3 py-2">
                     <span
@@ -255,6 +262,7 @@ export function GlobalUsersSection({
                   </td>
                   <td className="px-3 py-2">
                     <select
+                      aria-label={`${t('governance.globalRole')} ${u.email}`}
                       disabled={isDisabled}
                       value={u.globalRole ?? ''}
                       onChange={(e) =>
@@ -262,7 +270,7 @@ export function GlobalUsersSection({
                       }
                       className="input-field text-xs py-1 disabled:opacity-50"
                     >
-                      <option value="">None</option>
+                      <option value="">{t('common.none')}</option>
                       <option value="GLOBAL_READER">GLOBAL_READER</option>
                       <option value="GLOBAL_EDITOR">GLOBAL_EDITOR</option>
                       <option value="GLOBAL_ADMIN">GLOBAL_ADMIN</option>

@@ -39,8 +39,14 @@ export function AnnotationInspector({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold mb-1">{t('governance.nameLabel')}</label>
+        <label
+          className="block text-xs font-semibold mb-1"
+          htmlFor="canvas-side-inspectors-nameLabel"
+        >
+          {t('governance.nameLabel')}
+        </label>
         <input
+          id="canvas-side-inspectors-nameLabel"
           type="text"
           disabled={!canEdit}
           value={annotation.title ?? ''}
@@ -51,8 +57,14 @@ export function AnnotationInspector({
 
       {annotation.kind === 'note' && (
         <div>
-          <label className="block text-xs font-semibold mb-1">{t('canvas.noteText')}</label>
+          <label
+            className="block text-xs font-semibold mb-1"
+            htmlFor="canvas-side-inspectors-noteText"
+          >
+            {t('canvas.noteText')}
+          </label>
           <textarea
+            id="canvas-side-inspectors-noteText"
             rows={5}
             disabled={!canEdit}
             value={annotation.content}
@@ -63,14 +75,17 @@ export function AnnotationInspector({
       )}
 
       <div>
-        <label className="block text-xs font-semibold mb-1">{t('canvas.color')}</label>
-        <div className="flex flex-wrap gap-2">
+        <span id="annotation-color" className="block text-xs font-semibold mb-1">
+          {t('canvas.color')}
+        </span>
+        <div role="group" aria-labelledby="annotation-color" className="flex flex-wrap gap-2">
           {(annotation.kind === 'zone' ? ZONE_COLORS : NOTE_COLORS).map((hex) => (
             <button
               key={hex}
               type="button"
               disabled={!canEdit}
               onClick={() => onPatch(annotation.id, { color: hex })}
+              aria-pressed={annotation.color === hex}
               className={`w-6 h-6 rounded-full border-2 cursor-pointer ${annotation.color === hex ? 'border-[var(--text-primary)] scale-110' : 'border-transparent'}`}
               style={{ backgroundColor: hex }}
               aria-label={hex}
@@ -81,8 +96,14 @@ export function AnnotationInspector({
 
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Width (px)</label>
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="canvas-side-inspectors-widthPx"
+          >
+            {t('canvas.widthPx')}
+          </label>
           <input
+            id="canvas-side-inspectors-widthPx"
             type="number"
             disabled={!canEdit}
             min={140}
@@ -95,8 +116,14 @@ export function AnnotationInspector({
           />
         </div>
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Height (px)</label>
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="canvas-side-inspectors-heightPx"
+          >
+            {t('canvas.heightPx')}
+          </label>
           <input
+            id="canvas-side-inspectors-heightPx"
             type="number"
             disabled={!canEdit}
             min={80}
@@ -166,8 +193,14 @@ export function HaPoolInspector({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold mb-1">{t('canvas.poolName')}</label>
+        <label
+          className="block text-xs font-semibold mb-1"
+          htmlFor="canvas-side-inspectors-poolName"
+        >
+          {t('canvas.poolName')}
+        </label>
         <input
+          id="canvas-side-inspectors-poolName"
           type="text"
           disabled={!canEdit}
           value={group.name}
@@ -177,8 +210,14 @@ export function HaPoolInspector({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold mb-1">{t('canvas.minHealthy')}</label>
+        <label
+          className="block text-xs font-semibold mb-1"
+          htmlFor="canvas-side-inspectors-minHealthy"
+        >
+          {t('canvas.minHealthy')}
+        </label>
         <input
+          id="canvas-side-inspectors-minHealthy"
           type="number"
           disabled={!canEdit}
           min={1}
@@ -192,14 +231,17 @@ export function HaPoolInspector({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold mb-1">{t('canvas.color')}</label>
-        <div className="flex flex-wrap gap-2">
+        <span id="pool-color" className="block text-xs font-semibold mb-1">
+          {t('canvas.color')}
+        </span>
+        <div role="group" aria-labelledby="pool-color" className="flex flex-wrap gap-2">
           {ZONE_COLORS.map((hex) => (
             <button
               key={hex}
               type="button"
               disabled={!canEdit}
               onClick={() => onUpdateGroupField(group.id, { color: hex })}
+              aria-pressed={group.color === hex}
               className={`w-6 h-6 rounded-full border-2 cursor-pointer ${group.color === hex ? 'border-[var(--text-primary)] scale-110' : 'border-transparent'}`}
               style={{ backgroundColor: hex }}
               aria-label={hex}
@@ -210,8 +252,14 @@ export function HaPoolInspector({
 
       <div className="grid grid-cols-2 gap-2 text-xs">
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Width (px)</label>
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="canvas-side-inspectors-widthPx-2"
+          >
+            {t('canvas.widthPx')}
+          </label>
           <input
+            id="canvas-side-inspectors-widthPx-2"
             type="number"
             disabled={!canEdit}
             min={220}
@@ -230,8 +278,14 @@ export function HaPoolInspector({
           />
         </div>
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">Height (px)</label>
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="canvas-side-inspectors-heightPx-2"
+          >
+            {t('canvas.heightPx')}
+          </label>
           <input
+            id="canvas-side-inspectors-heightPx-2"
             type="number"
             disabled={!canEdit}
             min={100}
@@ -263,7 +317,7 @@ export function HaPoolInspector({
       )}
 
       <div className="space-y-1">
-        <div className="text-xs font-semibold">Members</div>
+        <div className="text-xs font-semibold">{t('canvas.members')}</div>
         <ul className="space-y-1 text-xs">
           {localModels
             .filter((m) => m.redundancyGroupId === group.id)
@@ -343,15 +397,21 @@ export function EdgeInspector({
           {`${srcPool ?? edge.source} → ${tgtPool ?? edge.target}`}
         </div>
         <div className="text-[10px] uppercase font-semibold text-[var(--text-secondary)]">
-          {sourceKind === 'cmdb' ? 'CMDB' : 'Manual'}
+          {sourceKind === 'cmdb' ? 'CMDB' : t('canvas.manual')}
         </div>
       </div>
 
       {canEdit && sourceKind === 'manual' && (
         <>
           <div>
-            <label className="block text-xs font-semibold mb-1">{t('canvas.edgeLabel')}</label>
+            <label
+              className="block text-xs font-semibold mb-1"
+              htmlFor="canvas-side-inspectors-edgeLabel"
+            >
+              {t('canvas.edgeLabel')}
+            </label>
             <input
+              id="canvas-side-inspectors-edgeLabel"
               type="text"
               value={typeof edge.label === 'string' ? edge.label : ''}
               onChange={(e) => onUpdateLabel(edge.id, e.target.value)}
@@ -359,14 +419,20 @@ export function EdgeInspector({
             />
           </div>
           <div>
-            <label className="block text-xs font-semibold mb-1">{t('canvas.edgeStyle')}</label>
+            <label
+              className="block text-xs font-semibold mb-1"
+              htmlFor="canvas-side-inspectors-edgeStyle"
+            >
+              {t('canvas.edgeStyle')}
+            </label>
             <select
+              id="canvas-side-inspectors-edgeStyle"
               value={edge.style?.strokeDasharray ? 'dashed' : 'solid'}
               onChange={(e) => onUpdateStyle(edge.id, e.target.value as 'solid' | 'dashed')}
               className="input-field w-full text-xs"
             >
-              <option value="solid">Solid</option>
-              <option value="dashed">Dashed</option>
+              <option value="solid">{t('common.solid')}</option>
+              <option value="dashed">{t('common.dashed')}</option>
             </select>
           </div>
         </>

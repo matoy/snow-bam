@@ -1,5 +1,10 @@
 export { pruneRetiredCmdbItems, upsertCentreonSnapshots } from './sync/persistence.js';
-export { hasActiveSyncRun, pruneOldSyncRuns, type SyncProgressDetails } from './sync/progress.js';
+export {
+  getLastSyncRunStart,
+  hasActiveSyncRun,
+  pruneOldSyncRuns,
+  type SyncProgressDetails,
+} from './sync/progress.js';
 export {
   refreshCentreonLiveForHosts,
   runAutoCentreonSync,

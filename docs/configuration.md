@@ -12,8 +12,23 @@
 | `BOOTSTRAP_ADMIN_PASSWORD` | First boot | Initial break-glass Global Admin password                              |
 | `DEFAULT_CONNECTOR_MODE`   |     No     | `mock` (default) or `live`                                             |
 | `PORT`                     |     No     | HTTP listen port (default `8080`)                                      |
+| `TRUST_PROXY`              |     No     | Reverse proxies allowed to set the client address (see below)          |
 
 > When `APP_BASE_URL` starts with `https://`, session cookies automatically use the hardened `__Host-snow_bam_session` prefix (`HttpOnly`, `SameSite=Lax`, `Secure`, `Path=/`).
+
+### Trusted Proxies
+
+Rate limits and session records need the real client address. Behind a reverse proxy, it is read from `X-Forwarded-For`, which any client can forge unless the proxy is known.
+
+| `TRUST_PROXY` value                    | Effect                                                                      |
+| :------------------------------------- | :-------------------------------------------------------------------------- |
+| Empty (default)                        | One proxy on Azure App Service (detected automatically), none anywhere else |
+| `false` or `0`                         | Ignore `X-Forwarded-For`                                                    |
+| `1` to `10`                            | Number of proxies in front of the application                               |
+| `10.0.0.5,10.1.0.0/16`                 | Addresses or CIDR ranges of the proxies                                     |
+| `loopback`, `linklocal`, `uniquelocal` | Predefined private ranges, can be combined with addresses                   |
+
+`true` is rejected at startup because it would trust every client. If a self-hosted reverse proxy is not declared, all users share the proxy address and therefore the same rate limits. On Azure, set `2` when Front Door or Application Gateway sits in front of App Service.
 
 ## Microsoft Entra ID App Registration
 

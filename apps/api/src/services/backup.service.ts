@@ -8,6 +8,7 @@ import type { AuthUser } from '@snow-bam/shared';
 import { getDb, type AppDb } from '../db/client.js';
 import {
   appSettings,
+  auditLogs,
   cmdbItems,
   cmdbRelations,
   componentCentreonBindings,
@@ -21,6 +22,7 @@ import {
   domains,
   downtimeExecutions,
   environmentDiagrams,
+  notifications,
   teamApplications,
   teamMemberships,
   teams,
@@ -56,6 +58,10 @@ export const DatabaseBackupTablesSchema = z.object({
   diagram_edges: TableRowsSchema,
   diagram_annotations: TableRowsSchema,
   downtime_executions: TableRowsSchema,
+  // Absent from backups made before these tables were included. Do not default them here:
+  // the checksum covers the parsed tables exactly as they were exported.
+  audit_logs: TableRowsSchema.optional(),
+  notifications: TableRowsSchema.optional(),
 });
 
 export const DatabaseBackupPayloadSchema = z.object({
@@ -126,6 +132,7 @@ const TIMESTAMP_KEYS = new Set([
   'lastCentreonSyncAt',
   'startTime',
   'endTime',
+  'readAt',
 ]);
 
 function reviveDates<T extends Record<string, unknown>>(row: T): T {
@@ -186,6 +193,8 @@ export async function exportDatabaseBackup(
     edgeRows,
     annotationRows,
     downtimeRows,
+    auditRows,
+    notificationRows,
   ] = await Promise.all([
     db.select().from(users),
     includeSecrets
@@ -206,6 +215,8 @@ export async function exportDatabaseBackup(
     db.select().from(diagramEdges),
     db.select().from(diagramAnnotations),
     db.select().from(downtimeExecutions),
+    db.select().from(auditLogs),
+    db.select().from(notifications),
   ]);
 
   const tables: DatabaseBackupTables = {
@@ -226,6 +237,8 @@ export async function exportDatabaseBackup(
     diagram_edges: edgeRows,
     diagram_annotations: annotationRows,
     downtime_executions: downtimeRows,
+    audit_logs: auditRows,
+    notifications: notificationRows,
   };
 
   const rowCounts: Record<string, number> = {};
@@ -308,6 +321,16 @@ export async function createDatabaseSnapshot(options: {
     createdByEmail: created.createdByEmail,
     createdAt: created.createdAt.toISOString(),
   };
+}
+
+export async function getLastScheduledSnapshotDate(): Promise<Date | null> {
+  const [row] = await getDb()
+    .select({ createdAt: dbSnapshots.createdAt })
+    .from(dbSnapshots)
+    .where(eq(dbSnapshots.trigger, 'scheduled'))
+    .orderBy(desc(dbSnapshots.createdAt))
+    .limit(1);
+  return row?.createdAt ?? null;
 }
 
 export async function listDatabaseSnapshots(): Promise<SnapshotSummary[]> {
@@ -406,14 +429,28 @@ async function insertChunked<TTable extends PgTable>(
   tx: DbTransaction,
   table: TTable,
   rows: Array<Record<string, unknown>>,
+  options: { skipExisting?: boolean } = {},
 ): Promise<void> {
   if (rows.length === 0) return;
   for (let i = 0; i < rows.length; i += 200) {
     const chunk = rows.slice(i, i + 200).map((r) => reviveDates(r)) as Array<
       TTable['$inferInsert']
     >;
-    await tx.insert(table).values(chunk);
+    const insert = tx.insert(table).values(chunk);
+    await (options.skipExisting ? insert.onConflictDoNothing() : insert);
   }
+}
+
+/** Audit entries are merged on restore: only those unknown to this database are added. */
+async function countMissingAuditLogs(rows: Array<Record<string, unknown>>): Promise<number> {
+  if (rows.length === 0) return 0;
+  const ids = JSON.stringify(rows.map((row) => row.id));
+  const { rows: result } = await getDb().execute<{ missing: number }>(sql`
+    SELECT count(*)::int AS missing
+    FROM jsonb_array_elements_text(${ids}::jsonb) AS backup(id)
+    WHERE NOT EXISTS (SELECT 1 FROM audit_logs a WHERE a.id = backup.id::uuid)
+  `);
+  return result[0]?.missing ?? 0;
 }
 
 export async function previewDatabaseBackup(
@@ -441,6 +478,8 @@ export async function previewDatabaseBackup(
     ['diagram_edges', diagramEdges],
     ['diagram_annotations', diagramAnnotations],
     ['downtime_executions', downtimeExecutions],
+    ['audit_logs', auditLogs],
+    ['notifications', notifications],
   ];
 
   const countResults = await Promise.all(
@@ -450,14 +489,15 @@ export async function previewDatabaseBackup(
     }),
   );
 
+  const missingAuditLogs = await countMissingAuditLogs(backup.tables.audit_logs ?? []);
   const tables: DatabaseBackupTableDiff[] = tableEntries.map(([key], idx) => {
     const currentRows = countResults[idx] ?? 0;
-    const backupRows = backup.tables[key].length;
+    const backupRows = backup.tables[key]?.length ?? 0;
     return {
       table: key,
       currentRows,
       backupRows,
-      delta: backupRows - currentRows,
+      delta: key === 'audit_logs' ? missingAuditLogs : backupRows - currentRows,
     };
   });
 
@@ -529,6 +569,7 @@ export async function importDatabaseBackup(
   }
 
   const db = getDb();
+  const addedAuditLogs = await countMissingAuditLogs(backup.tables.audit_logs ?? []);
 
   const [existingAdmin] = await db.select().from(users).where(eq(users.id, actor.id)).limit(1);
   const existingAdminSessions = await db
@@ -543,6 +584,12 @@ export async function importDatabaseBackup(
         .where(sql`${appSettings.key} LIKE 'secret.%'`);
 
   await db.transaction(async (tx) => {
+    // Deleting users clears audit_logs.actor_user_id, so remember the links to put them back
+    await tx.execute(sql`
+      CREATE TEMP TABLE restored_audit_actors ON COMMIT DROP AS
+      SELECT id, actor_user_id FROM audit_logs WHERE actor_user_id IS NOT NULL
+    `);
+
     // Delete in reverse FK dependency order
     await tx.delete(downtimeExecutions);
     await tx.delete(diagramAnnotations);
@@ -620,6 +667,29 @@ export async function importDatabaseBackup(
     await insertChunked(tx, diagramEdges, backup.tables.diagram_edges);
     await insertChunked(tx, diagramAnnotations, backup.tables.diagram_annotations);
     await insertChunked(tx, downtimeExecutions, backup.tables.downtime_executions);
+
+    const restoredUsers = await tx.select({ id: users.id }).from(users);
+    const restoredUserIds = new Set<unknown>(restoredUsers.map((u) => u.id));
+    await tx.execute(sql`
+      UPDATE audit_logs a SET actor_user_id = r.actor_user_id
+      FROM restored_audit_actors r JOIN users u ON u.id = r.actor_user_id
+      WHERE a.id = r.id
+    `);
+    await insertChunked(
+      tx,
+      auditLogs,
+      (backup.tables.audit_logs ?? []).map((row) => ({
+        ...row,
+        actorUserId: restoredUserIds.has(row.actorUserId) ? row.actorUserId : null,
+      })),
+      { skipExisting: true },
+    );
+    await insertChunked(
+      tx,
+      notifications,
+      (backup.tables.notifications ?? []).filter((row) => restoredUserIds.has(row.recipientUserId)),
+      { skipExisting: true },
+    );
   });
 
   invalidateHealthSummaryCache();
@@ -627,7 +697,7 @@ export async function importDatabaseBackup(
 
   const rowCounts: Record<string, number> = {};
   for (const [k, list] of Object.entries(backup.tables)) {
-    rowCounts[k] = list.length;
+    rowCounts[k] = k === 'audit_logs' ? addedAuditLogs : list.length;
   }
   return { rowCounts, safetySnapshotId };
 }

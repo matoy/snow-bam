@@ -15,6 +15,10 @@ function detectInitialLang(): string {
   return 'en';
 }
 
+i18n.on('languageChanged', (lang) => {
+  document.documentElement.lang = lang;
+});
+
 void i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
@@ -31,7 +35,6 @@ void i18n.use(initReactI18next).init({
 
 export function changeAppLanguage(lang: 'en' | 'fr' | 'es' | 'de') {
   void i18n.changeLanguage(lang);
-  document.documentElement.lang = lang;
   try {
     localStorage.setItem('snow_bam_lang', lang);
   } catch {

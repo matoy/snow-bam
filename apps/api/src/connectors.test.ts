@@ -4,6 +4,7 @@ import { MockSnowConnector } from './connectors/servicenow/mock.js';
 import { MockCentreonConnector, resetMockCentreonState } from './connectors/centreon/mock.js';
 import {
   CatalogFiltersSchema,
+  CentreonConfigSchema,
   DbSnapshotConfigSchema,
   DEFAULT_DIAGRAM_MONITORING_RULES,
   DowntimeExecuteRequestSchema,
@@ -44,6 +45,7 @@ import { autoMatchHostIndexed, buildCentreonCacheIndex } from './services/diagra
 import { validateLogoDataUrl } from './services/settings.service.js';
 import { parseDatabaseBackupInput } from './services/backup.service.js';
 import { normalizeManagedByGroupFilters } from './routes/governance.routes.js';
+import { enrichCmdbItems } from './connectors/servicenow/enrichment.js';
 
 describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
   beforeAll(() => {
@@ -246,7 +248,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
   });
 
   it('continues Centreon pagination when meta.is_approximate is true until a partial page arrives', async () => {
-    const config: CentreonConfig = {
+    const config = CentreonConfigSchema.parse({
       diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
@@ -260,9 +262,9 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
         sourceFields: ['name', 'fqdn', 'ip_address'],
         targetFields: ['name', 'alias', 'address'],
         caseInsensitive: true,
-        stripDomain: true,
+        stripFqdnDomain: true,
       },
-    };
+    });
     const connector = new LiveCentreonConnector(config, { password: null, apiToken: 'tok-test' });
     const requestedPaths: string[] = [];
 
@@ -321,7 +323,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
   });
 
   it('uses Centreon 26.10 $or search in fetchHostsByIds and drops colliding service IDs', async () => {
-    const config: CentreonConfig = {
+    const config = CentreonConfigSchema.parse({
       diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
@@ -335,9 +337,9 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
         sourceFields: ['name', 'fqdn', 'ip_address'],
         targetFields: ['name', 'alias', 'address'],
         caseInsensitive: true,
-        stripDomain: true,
+        stripFqdnDomain: true,
       },
-    };
+    });
     const connector = new LiveCentreonConnector(config, { password: null, apiToken: 'tok-test' });
     const requestedPaths: string[] = [];
 
@@ -437,7 +439,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
   });
 
   it('fetches Centreon pages in parallel waves with is_approximate=true and stops at partial page', async () => {
-    const config: CentreonConfig = {
+    const config = CentreonConfigSchema.parse({
       diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
@@ -457,7 +459,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
       autoSyncEnabled: true,
       pollingIntervalSeconds: 300,
       syncConcurrency: 4,
-    };
+    });
     const connector = new LiveCentreonConnector(config, { password: null, apiToken: 'tok-test' });
     const requestedPages: number[] = [];
 
@@ -597,7 +599,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
   });
 
   it('respects configurable syncConcurrency in LiveCentreonConnector', async () => {
-    const config: CentreonConfig = {
+    const config = CentreonConfigSchema.parse({
       diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
@@ -617,7 +619,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
       autoSyncEnabled: true,
       pollingIntervalSeconds: 300,
       syncConcurrency: 2,
-    };
+    });
     const connector = new LiveCentreonConnector(config, { password: null, apiToken: 'tok-test' });
     const requestedPages: number[] = [];
 
@@ -1100,37 +1102,25 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
       authMode: 'basic',
       username: 'svc_test',
     });
-    const connector = new LiveSnowConnector(snowCfg, { password: 'secret', clientSecret: null });
     const queriedTables: Array<{ table: string; fields: string }> = [];
-    (
-      connector as unknown as {
-        tableGetAll: (table: string, params: Record<string, string>) => Promise<unknown[]>;
-      }
-    ).tableGetAll = async (table, params) => {
-      queriedTables.push({ table, fields: params.sysparm_fields ?? '' });
-      if (table === 'cmdb_ci_service') {
-        return [
-          {
-            sys_id: 'bs-001',
-            used_for: { display_value: 'Production', value: 'Production' },
-            environment: { display_value: 'Prod EU', value: 'prod_eu' },
-          },
-        ];
-      }
-      return [];
-    };
+    const client = {
+      tableGetAll: async (table: string, params: Record<string, string>) => {
+        queriedTables.push({ table, fields: params.sysparm_fields ?? '' });
+        if (table === 'cmdb_ci_service') {
+          return [
+            {
+              sys_id: 'bs-001',
+              used_for: { display_value: 'Production', value: 'Production' },
+              environment: { display_value: 'Prod EU', value: 'prod_eu' },
+            },
+          ];
+        }
+        return [];
+      },
+    } as unknown as SnowHttpClient;
+    const context = { client, config: snowCfg, schema: resolveEffectiveCmdbSchema(snowCfg) };
 
-    const enriched = await (
-      connector as unknown as {
-        enrichBusinessServiceItems: (items: unknown[]) => Promise<
-          Array<{
-            sysId: string;
-            environmentName: string | null;
-            attributes: Record<string, unknown>;
-          }>
-        >;
-      }
-    ).enrichBusinessServiceItems([
+    const enriched = await enrichCmdbItems(context, [
       {
         sysId: 'bs-001',
         sysClassName: 'cmdb_ci_service',

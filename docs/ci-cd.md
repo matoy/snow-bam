@@ -6,7 +6,7 @@ No Azure credentials are required in GitHub: Azure App Service instances pull pu
 ```mermaid
 flowchart LR
     Local["Local: npm run verify:local + docker compose up --build"] --> Push["Push / PR to main"]
-    Push --> CI["ci.yml (Quality, API+Web Coverage, 11 E2E + axe-core, Security)"]
+    Push --> CI["ci.yml (Quality, Coverage, 14 E2E + axe-core, Security)"]
     CI -->|"100% green on main"| DevImg["publish-dev.yml: Build once → GHCR :sha-XXXX + :dev"]
     DevImg --> AzDev["Azure App Service Dev (:dev) — manual restart"]
     DevImg -.->|"Validated in Dev"| Trigger["promote-prod.yml (manual dispatch or tag v*.*.*)"]
@@ -28,14 +28,45 @@ docker compose up -d --build
 - Database integration tests automatically skip when `DATABASE_URL` is unset, so `npm run verify:local` runs fast even without PostgreSQL.
 - When `DATABASE_URL` is set, the full PostgreSQL integration suite runs locally as well.
 
+### Local Testing
+
+`npm run test:coverage` needs PostgreSQL to reach its thresholds. Use a disposable database, never the one of an installation you want to keep:
+
+```bash
+docker run -d --rm --name snowbam-test -p 55432:5432 \
+  -e POSTGRES_USER=snowbam -e POSTGRES_PASSWORD=snowbam -e POSTGRES_DB=snowbam postgres:18-alpine
+
+DATABASE_URL=postgresql://snowbam:snowbam@127.0.0.1:55432/snowbam npm run test:coverage
+docker stop snowbam-test
+```
+
+In PowerShell, set the variable first with `$env:DATABASE_URL = '...'`.
+
+Two checks run on demand and are not part of CI:
+
+- **`npm run test:mutation`** (about 90 seconds) alters the RBAC and health roll-up rules and verifies that a test fails each time. Read the survivors to find missing cases.
+- **`npm run test:load`** sends concurrent read requests to a running instance. It fails on any error or when the 95th percentile exceeds the limit. It requires `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD`.
+
+| Variable          | Default                 | Meaning                             |
+| :---------------- | :---------------------- | :---------------------------------- |
+| `E2E_BASE_URL`    | `http://127.0.0.1:8080` | Instance to test                    |
+| `LOAD_USERS`      | `20`                    | Concurrent users                    |
+| `LOAD_SECONDS`    | `15`                    | Duration                            |
+| `LOAD_MAX_P95_MS` | `1000`                  | Maximum 95th percentile per request |
+
+### TypeScript Versions
+
+`tsc` is TypeScript 7 (`@typescript/native`). The `typescript` package stays on version 6 because `typescript-eslint` still relies on its JavaScript API. Each application has a `tsconfig.json` that covers tests and a `tsconfig.build.json` that excludes them from the build.
+
 ## Blocking Gates on Every Pull Request & Push (`ci.yml`)
 
-1. **Quality (`quality`)**: Strict TypeScript compilation, ESLint 10 (`--max-warnings 0`, including `react-hooks/set-state-in-effect`), Prettier format check.
+1. **Quality (`quality`)**: Strict TypeScript compilation, ESLint 10 (`--max-warnings 0`: type-aware rules such as `no-floating-promises`, React Hooks, and JSX accessibility), Prettier format check.
 2. **Unit & Integration (`unit-integration`)**: `npm run test:coverage` runs:
-   - **`@snow-bam/shared`**: RBAC, Health Roll-up, and Icon Catalog tests.
-   - **`@snow-bam/api`**: Unit, connector (mocked ServiceNow & Centreon submodules), security (CSRF, `__Host-` HTTPS cookie, rate-limit, bodyLimit, `Permissions-Policy`, OIDC PKCE), backup/restore (Zod, SHA-256, dry-run preview, zip-bomb guard, atomic rollback), scheduler, notification, and real PostgreSQL 16 integration tests with blocking Vitest v8 coverage thresholds (**lines ≥ 75%**, **statements ≥ 75%**, **functions ≥ 70%**, **branches ≥ 65%**).
-   - **`@snow-bam/web`**: Vitest + `jsdom` + Testing Library component/lib tests plus automated **4-locale i18n key parity** validation (`en`, `fr`, `es`, `de`), with blocking coverage thresholds (**lines ≥ 55%**, **statements ≥ 55%**, **functions ≥ 50%**, **branches ≥ 45%**).
-3. **Browser E2E (`e2e`)**: Full production build (Vite 8 Rolldown) + Playwright Chromium suite verifying **11 end-to-end workflows** (including dry-run restore preview and WCAG 2.1 AA accessibility audit via `@axe-core/playwright`).
+   - **`@snow-bam/shared`**: RBAC access matrix, health roll-up, settings, and icon catalog tests (**lines ≥ 93%**, **statements ≥ 92%**, **functions ≥ 92%**, **branches ≥ 88%**).
+   - **`@snow-bam/api`**: Unit, connector (mocked ServiceNow & Centreon submodules), security (CSRF, `__Host-` HTTPS cookie, rate-limit, bodyLimit, `Permissions-Policy`, OIDC PKCE), backup/restore (Zod, SHA-256, dry-run preview, zip-bomb guard, atomic rollback), sync engine, scheduler, notification, multi-instance, and real PostgreSQL 18 integration tests (**lines ≥ 84%**, **statements ≥ 82%**, **functions ≥ 82%**, **branches ≥ 67%**). `access-control.test.ts` checks the access rules of the API routes.
+   - **`@snow-bam/web`**: Vitest + `jsdom` + Testing Library component, page, and canvas tests (**lines ≥ 66%**, **statements ≥ 65%**, **functions ≥ 50%**, **branches ≥ 60%**). Three guards also fail the build: a translation key missing in `en`, `fr`, `es`, or `de`; visible text that does not go through i18n; and a form field without an accessible name.
+   - Coverage is measured on all source files, including those no test imports.
+3. **Browser E2E (`e2e`)**: Full production build (Vite 8 Rolldown) + Playwright Chromium suite verifying **14 end-to-end workflows** (including automatic layouts without overlap, monitoring rules and manual bindings, dry-run restore preview, and a WCAG 2.2 AA accessibility audit via `@axe-core/playwright`).
 4. **Security (`security` + `codeql.yml`)**:
    - **Gitleaks**: secret detection across git history using `.gitleaks.toml`.
    - **CodeQL**: SAST for TypeScript/JavaScript.

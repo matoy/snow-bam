@@ -67,14 +67,14 @@ async function writeConfigRow(
     .insert(appSettings)
     .values({
       key,
-      valueJson: valueJson as Record<string, unknown>,
+      valueJson: valueJson,
       updatedBy: actorUserId ?? null,
       updatedAt: new Date(),
     })
     .onConflictDoUpdate({
       target: appSettings.key,
       set: {
-        valueJson: valueJson as Record<string, unknown>,
+        valueJson: valueJson,
         updatedBy: actorUserId ?? null,
         updatedAt: new Date(),
       },

@@ -4,9 +4,16 @@ import {
   getDbSnapshotConfig,
   getServiceNowConfig,
 } from './settings.service.js';
-import { hasActiveSyncRun, runAutoCentreonSync, runAutoServiceNowSync } from './sync.service.js';
-import { createDatabaseSnapshot } from './backup.service.js';
+import {
+  getLastSyncRunStart,
+  hasActiveSyncRun,
+  runAutoCentreonSync,
+  runAutoServiceNowSync,
+} from './sync.service.js';
+import { createDatabaseSnapshot, getLastScheduledSnapshotDate } from './backup.service.js';
 import { pruneExpiredAuthState } from '../security/auth.js';
+import { pruneExpiredRateLimits } from '../security/rate-limit-store.js';
+import { ADVISORY_LOCKS, withAdvisoryLock } from '../db/advisory-lock.js';
 
 export interface SchedulerJobStatus {
   enabled: boolean;
@@ -30,69 +37,139 @@ interface LoggerLike {
   warn: (obj: Record<string, unknown> | string, msg?: string) => void;
 }
 
-interface JobRuntime {
+interface JobDefinition {
+  name: string;
+  lockKey: number;
+  unitMs: number;
+  loadSchedule: () => Promise<{ enabled: boolean; intervalValue: number }>;
+  /** Returns why this run must be skipped, or null when it can proceed. */
+  getSkipReason: () => Promise<string | null>;
+  /** Start of the latest scheduled run, whichever instance performed it. */
+  getLastRunStart: () => Promise<Date | null>;
+  run: () => Promise<unknown>;
+}
+
+interface Job {
+  definition: JobDefinition;
+  status: SchedulerJobStatus;
   timer: NodeJS.Timeout | null;
-  running: boolean;
-  enabled: boolean;
-  intervalValue: number;
-  lastRunAt: string | null;
-  lastStatus: SchedulerJobStatus['lastStatus'];
-  lastError: string | null;
-  nextRunAt: string | null;
   generation: number;
 }
 
-const snowState: JobRuntime = {
-  timer: null,
-  running: false,
-  enabled: true,
-  intervalValue: 240,
-  lastRunAt: null,
-  lastStatus: 'never',
-  lastError: null,
-  nextRunAt: null,
-  generation: 0,
-};
+const RETRY_DELAY_MS = 60_000;
+const PRUNE_INTERVAL_MS = 60 * 60 * 1000;
+/** Tolerates timer jitter between instances without letting a run be repeated early. */
+const DUE_RATIO = 0.9;
 
-const centreonState: JobRuntime = {
-  timer: null,
-  running: false,
-  enabled: true,
-  intervalValue: 300,
-  lastRunAt: null,
-  lastStatus: 'never',
-  lastError: null,
-  nextRunAt: null,
-  generation: 0,
-};
+function createJob(
+  definition: JobDefinition,
+  defaults: Pick<SchedulerJobStatus, 'enabled' | 'intervalValue' | 'intervalUnit'>,
+): Job {
+  return {
+    definition,
+    status: {
+      ...defaults,
+      running: false,
+      lastRunAt: null,
+      lastStatus: 'never',
+      lastError: null,
+      nextRunAt: null,
+    },
+    timer: null,
+    generation: 0,
+  };
+}
 
-const snapshotState: JobRuntime = {
-  timer: null,
-  running: false,
-  enabled: false,
-  intervalValue: 24,
-  lastRunAt: null,
-  lastStatus: 'never',
-  lastError: null,
-  nextRunAt: null,
-  generation: 0,
-};
+const jobs = {
+  serviceNow: createJob(
+    {
+      name: 'ServiceNow auto-sync',
+      lockKey: ADVISORY_LOCKS.serviceNowSync,
+      unitMs: 60_000,
+      loadSchedule: async () => {
+        const cfg = await getServiceNowConfig();
+        return {
+          enabled: cfg.autoSyncEnabled,
+          intervalValue: Math.max(5, cfg.catalogSyncIntervalMinutes),
+        };
+      },
+      getSkipReason: async () => {
+        const [mode, cfg] = await Promise.all([getConnectorMode(), getServiceNowConfig()]);
+        if (mode === 'live' && !cfg.instanceUrl.trim()) {
+          return 'Live ServiceNow instance URL is not configured';
+        }
+        return (await hasActiveSyncRun(['full', 'auto_servicenow']))
+          ? 'Another ServiceNow sync is currently active'
+          : null;
+      },
+      getLastRunStart: () => getLastSyncRunStart('auto_servicenow'),
+      run: runAutoServiceNowSync,
+    },
+    { enabled: true, intervalValue: 240, intervalUnit: 'minutes' },
+  ),
+  centreon: createJob(
+    {
+      name: 'Centreon auto-polling',
+      lockKey: ADVISORY_LOCKS.centreonSync,
+      unitMs: 1_000,
+      loadSchedule: async () => {
+        const cfg = await getCentreonConfig();
+        return {
+          enabled: cfg.autoSyncEnabled,
+          intervalValue: Math.max(15, cfg.pollingIntervalSeconds),
+        };
+      },
+      getSkipReason: async () => {
+        const [mode, cfg] = await Promise.all([getConnectorMode(), getCentreonConfig()]);
+        if (mode === 'live' && !cfg.baseUrl.trim()) {
+          return 'Live Centreon base URL is not configured';
+        }
+        return (await hasActiveSyncRun(['full', 'auto_centreon']))
+          ? 'Another Centreon sync is currently active'
+          : null;
+      },
+      getLastRunStart: () => getLastSyncRunStart('auto_centreon'),
+      run: runAutoCentreonSync,
+    },
+    { enabled: true, intervalValue: 300, intervalUnit: 'seconds' },
+  ),
+  dbSnapshots: createJob(
+    {
+      name: 'Scheduled database snapshot',
+      lockKey: ADVISORY_LOCKS.dbSnapshot,
+      unitMs: 3_600_000,
+      loadSchedule: async () => {
+        const cfg = await getDbSnapshotConfig();
+        return { enabled: cfg.enabled, intervalValue: Math.max(1, cfg.intervalHours) };
+      },
+      getSkipReason: async () => null,
+      getLastRunStart: getLastScheduledSnapshotDate,
+      run: () => createDatabaseSnapshot({ trigger: 'scheduled' }),
+    },
+    { enabled: false, intervalValue: 24, intervalUnit: 'hours' },
+  ),
+} satisfies Record<keyof SchedulerStatusSnapshot, Job>;
+
+const allJobs: Job[] = Object.values(jobs);
 
 let activeLogger: LoggerLike | null = null;
 let stopped = false;
-let authPruneTimer: NodeJS.Timeout | null = null;
+let pruneTimer: NodeJS.Timeout | null = null;
 
-function clearAuthPruneTimer() {
-  if (authPruneTimer) {
-    clearInterval(authPruneTimer);
-    authPruneTimer = null;
-  }
+function clearPruneTimer(): void {
+  if (pruneTimer) clearInterval(pruneTimer);
+  pruneTimer = null;
 }
 
-async function runAuthPruneTick(): Promise<void> {
+function cancelTimer(job: Job): void {
+  if (job.timer) clearTimeout(job.timer);
+  job.timer = null;
+}
+
+async function runPruneTick(): Promise<void> {
   if (stopped) return;
   try {
-    const pruned = await pruneExpiredAuthState();
+    const [pruned] = await Promise.all([pruneExpiredAuthState(), pruneExpiredRateLimits()]);
     if (pruned.deletedSessions > 0 || pruned.deletedOidcStates > 0) {
       activeLogger?.info(pruned, 'Pruned expired auth sessions and OIDC states');
     }
@@ -101,267 +178,112 @@ async function runAuthPruneTick(): Promise<void> {
   }
 }
 
-function clearTimer(state: JobRuntime) {
-  if (state.timer) {
-    clearTimeout(state.timer);
-    state.timer = null;
-  }
+function finish(
+  job: Job,
+  lastStatus: SchedulerJobStatus['lastStatus'],
+  lastError: string | null,
+): void {
+  job.status.lastRunAt = new Date().toISOString();
+  job.status.lastStatus = lastStatus;
+  job.status.lastError = lastError;
 }
 
-async function scheduleServiceNow(expectedGen: number): Promise<void> {
-  if (stopped || snowState.generation !== expectedGen) return;
-  clearTimer(snowState);
-
-  try {
-    const cfg = await getServiceNowConfig();
-    if (stopped || snowState.generation !== expectedGen) return;
-
-    snowState.enabled = cfg.autoSyncEnabled;
-    snowState.intervalValue = Math.max(5, cfg.catalogSyncIntervalMinutes);
-
-    if (!cfg.autoSyncEnabled) {
-      snowState.nextRunAt = null;
-      return;
+/** Returns why another instance makes this run unnecessary, or null once the job has run. */
+async function runUnlessDoneElsewhere(job: Job, intervalMs: number): Promise<string | null> {
+  const { definition } = job;
+  const outcome = await withAdvisoryLock(definition.lockKey, async () => {
+    const lastStart = await definition.getLastRunStart();
+    if (lastStart && Date.now() - lastStart.getTime() < intervalMs * DUE_RATIO) {
+      return `Already run by another instance at ${lastStart.toISOString()}`;
     }
-
-    const intervalMs = snowState.intervalValue * 60 * 1000;
-    snowState.nextRunAt = new Date(Date.now() + intervalMs).toISOString();
-
-    snowState.timer = setTimeout(async () => {
-      if (stopped || snowState.generation !== expectedGen) return;
-      await executeServiceNowTick();
-      void scheduleServiceNow(expectedGen);
-    }, intervalMs);
-  } catch (err) {
-    activeLogger?.warn({ err }, 'Failed to schedule ServiceNow auto-sync; retrying in 60s');
-    snowState.nextRunAt = new Date(Date.now() + 60_000).toISOString();
-    snowState.timer = setTimeout(() => void scheduleServiceNow(expectedGen), 60_000);
-  }
+    await definition.run();
+    return null;
+  });
+  return outcome.acquired ? outcome.result : 'Currently running on another instance';
 }
 
-async function executeServiceNowTick(): Promise<void> {
-  if (snowState.running) {
-    snowState.lastStatus = 'skipped';
-    snowState.lastError = 'Previous ServiceNow sync is still running';
+async function executeJob(job: Job, intervalMs: number): Promise<void> {
+  if (job.status.running) {
+    job.status.lastStatus = 'skipped';
+    job.status.lastError = `Previous ${job.definition.name} is still running`;
     return;
   }
 
-  const mode = await getConnectorMode();
-  const cfg = await getServiceNowConfig();
-  if (mode === 'live' && !cfg.instanceUrl.trim()) {
-    snowState.lastStatus = 'skipped';
-    snowState.lastError = 'Live ServiceNow instance URL is not configured';
-    snowState.lastRunAt = new Date().toISOString();
-    return;
-  }
-
-  const overlap = await hasActiveSyncRun(['full', 'auto_servicenow']);
-  if (overlap) {
-    snowState.lastStatus = 'skipped';
-    snowState.lastError = 'Another ServiceNow sync is currently active';
-    snowState.lastRunAt = new Date().toISOString();
-    return;
-  }
-
-  snowState.running = true;
+  job.status.running = true;
   try {
-    await runAutoServiceNowSync();
-    snowState.lastRunAt = new Date().toISOString();
-    snowState.lastStatus = 'succeeded';
-    snowState.lastError = null;
+    const skipReason =
+      (await job.definition.getSkipReason()) ?? (await runUnlessDoneElsewhere(job, intervalMs));
+    finish(job, skipReason ? 'skipped' : 'succeeded', skipReason);
   } catch (err) {
-    snowState.lastRunAt = new Date().toISOString();
-    snowState.lastStatus = 'failed';
-    snowState.lastError = err instanceof Error ? err.message : 'ServiceNow auto-sync failed';
-    activeLogger?.warn({ err }, 'Background ServiceNow auto-sync failed');
+    finish(job, 'failed', err instanceof Error ? err.message : `${job.definition.name} failed`);
+    activeLogger?.warn({ err }, `${job.definition.name} failed`);
   } finally {
-    snowState.running = false;
+    job.status.running = false;
   }
 }
 
-async function scheduleCentreon(expectedGen: number): Promise<void> {
-  if (stopped || centreonState.generation !== expectedGen) return;
-  clearTimer(centreonState);
+async function scheduleJob(job: Job, expectedGeneration: number): Promise<void> {
+  const isStale = () => stopped || job.generation !== expectedGeneration;
+  if (isStale()) return;
+  cancelTimer(job);
 
   try {
-    const cfg = await getCentreonConfig();
-    if (stopped || centreonState.generation !== expectedGen) return;
-
-    centreonState.enabled = cfg.autoSyncEnabled;
-    centreonState.intervalValue = Math.max(15, cfg.pollingIntervalSeconds);
-
-    if (!cfg.autoSyncEnabled) {
-      centreonState.nextRunAt = null;
+    const { enabled, intervalValue } = await job.definition.loadSchedule();
+    if (isStale()) return;
+    job.status.enabled = enabled;
+    job.status.intervalValue = intervalValue;
+    if (!enabled) {
+      job.status.nextRunAt = null;
       return;
     }
 
-    const intervalMs = centreonState.intervalValue * 1000;
-    centreonState.nextRunAt = new Date(Date.now() + intervalMs).toISOString();
-
-    centreonState.timer = setTimeout(async () => {
-      if (stopped || centreonState.generation !== expectedGen) return;
-      await executeCentreonTick();
-      void scheduleCentreon(expectedGen);
+    const intervalMs = intervalValue * job.definition.unitMs;
+    job.status.nextRunAt = new Date(Date.now() + intervalMs).toISOString();
+    job.timer = setTimeout(() => {
+      if (isStale()) return;
+      void executeJob(job, intervalMs).then(() => scheduleJob(job, expectedGeneration));
     }, intervalMs);
   } catch (err) {
-    activeLogger?.warn({ err }, 'Failed to schedule Centreon auto-polling; retrying in 60s');
-    centreonState.nextRunAt = new Date(Date.now() + 60_000).toISOString();
-    centreonState.timer = setTimeout(() => void scheduleCentreon(expectedGen), 60_000);
-  }
-}
-
-async function executeCentreonTick(): Promise<void> {
-  if (centreonState.running) {
-    centreonState.lastStatus = 'skipped';
-    centreonState.lastError = 'Previous Centreon polling is still running';
-    return;
-  }
-
-  const mode = await getConnectorMode();
-  const cfg = await getCentreonConfig();
-  if (mode === 'live' && !cfg.baseUrl.trim()) {
-    centreonState.lastStatus = 'skipped';
-    centreonState.lastError = 'Live Centreon base URL is not configured';
-    centreonState.lastRunAt = new Date().toISOString();
-    return;
-  }
-
-  const overlap = await hasActiveSyncRun(['full', 'auto_centreon']);
-  if (overlap) {
-    centreonState.lastStatus = 'skipped';
-    centreonState.lastError = 'Another Centreon sync is currently active';
-    centreonState.lastRunAt = new Date().toISOString();
-    return;
-  }
-
-  centreonState.running = true;
-  try {
-    await runAutoCentreonSync();
-    centreonState.lastRunAt = new Date().toISOString();
-    centreonState.lastStatus = 'succeeded';
-    centreonState.lastError = null;
-  } catch (err) {
-    centreonState.lastRunAt = new Date().toISOString();
-    centreonState.lastStatus = 'failed';
-    centreonState.lastError = err instanceof Error ? err.message : 'Centreon auto-polling failed';
-    activeLogger?.warn({ err }, 'Background Centreon polling failed');
-  } finally {
-    centreonState.running = false;
-  }
-}
-
-async function scheduleSnapshots(expectedGen: number): Promise<void> {
-  if (stopped || snapshotState.generation !== expectedGen) return;
-  clearTimer(snapshotState);
-
-  try {
-    const cfg = await getDbSnapshotConfig();
-    if (stopped || snapshotState.generation !== expectedGen) return;
-
-    snapshotState.enabled = cfg.enabled;
-    snapshotState.intervalValue = Math.max(1, cfg.intervalHours);
-
-    if (!cfg.enabled) {
-      snapshotState.nextRunAt = null;
-      return;
-    }
-
-    const intervalMs = snapshotState.intervalValue * 3600 * 1000;
-    snapshotState.nextRunAt = new Date(Date.now() + intervalMs).toISOString();
-
-    snapshotState.timer = setTimeout(async () => {
-      if (stopped || snapshotState.generation !== expectedGen) return;
-      if (!snapshotState.running) {
-        snapshotState.running = true;
-        try {
-          await createDatabaseSnapshot({ trigger: 'scheduled' });
-          snapshotState.lastRunAt = new Date().toISOString();
-          snapshotState.lastStatus = 'succeeded';
-          snapshotState.lastError = null;
-        } catch (err) {
-          snapshotState.lastRunAt = new Date().toISOString();
-          snapshotState.lastStatus = 'failed';
-          snapshotState.lastError = err instanceof Error ? err.message : 'Snapshot failed';
-          activeLogger?.warn({ err }, 'Scheduled database snapshot failed');
-        } finally {
-          snapshotState.running = false;
-        }
-      }
-      void scheduleSnapshots(expectedGen);
-    }, intervalMs);
-  } catch (err) {
-    activeLogger?.warn({ err }, 'Failed to schedule DB snapshots; retrying in 60s');
-    snapshotState.nextRunAt = new Date(Date.now() + 60_000).toISOString();
-    snapshotState.timer = setTimeout(() => void scheduleSnapshots(expectedGen), 60_000);
+    if (isStale()) return;
+    activeLogger?.warn({ err }, `Failed to schedule ${job.definition.name}; retrying in 60s`);
+    job.status.nextRunAt = new Date(Date.now() + RETRY_DELAY_MS).toISOString();
+    job.timer = setTimeout(() => void scheduleJob(job, expectedGeneration), RETRY_DELAY_MS);
   }
 }
 
 export async function startBackgroundSchedulers(logger?: LoggerLike): Promise<void> {
   activeLogger = logger ?? null;
   stopped = false;
-  clearAuthPruneTimer();
-  authPruneTimer = setInterval(() => void runAuthPruneTick(), 60 * 60 * 1000);
-  authPruneTimer.unref?.();
+  clearPruneTimer();
+  pruneTimer = setInterval(() => void runPruneTick(), PRUNE_INTERVAL_MS);
+  pruneTimer.unref();
   await rescheduleBackgroundSchedulers();
 }
 
 export async function rescheduleBackgroundSchedulers(): Promise<void> {
   if (stopped) return;
-  snowState.generation += 1;
-  centreonState.generation += 1;
-  snapshotState.generation += 1;
-  clearTimer(snowState);
-  clearTimer(centreonState);
-  clearTimer(snapshotState);
-  await Promise.all([
-    scheduleServiceNow(snowState.generation),
-    scheduleCentreon(centreonState.generation),
-    scheduleSnapshots(snapshotState.generation),
-  ]);
+  await Promise.all(
+    allJobs.map((job) => {
+      job.generation += 1;
+      cancelTimer(job);
+      return scheduleJob(job, job.generation);
+    }),
+  );
 }
 
 export function stopBackgroundSchedulers(): void {
   stopped = true;
-  snowState.generation += 1;
-  centreonState.generation += 1;
-  snapshotState.generation += 1;
-  clearTimer(snowState);
-  clearTimer(centreonState);
-  clearTimer(snapshotState);
-  clearAuthPruneTimer();
+  for (const job of allJobs) {
+    job.generation += 1;
+    cancelTimer(job);
+  }
+  clearPruneTimer();
 }
 
 export function getSchedulerStatus(): SchedulerStatusSnapshot {
   return {
-    serviceNow: {
-      enabled: snowState.enabled,
-      intervalValue: snowState.intervalValue,
-      intervalUnit: 'minutes',
-      running: snowState.running,
-      lastRunAt: snowState.lastRunAt,
-      lastStatus: snowState.lastStatus,
-      lastError: snowState.lastError,
-      nextRunAt: snowState.nextRunAt,
-    },
-    centreon: {
-      enabled: centreonState.enabled,
-      intervalValue: centreonState.intervalValue,
-      intervalUnit: 'seconds',
-      running: centreonState.running,
-      lastRunAt: centreonState.lastRunAt,
-      lastStatus: centreonState.lastStatus,
-      lastError: centreonState.lastError,
-      nextRunAt: centreonState.nextRunAt,
-    },
-    dbSnapshots: {
-      enabled: snapshotState.enabled,
-      intervalValue: snapshotState.intervalValue,
-      intervalUnit: 'hours',
-      running: snapshotState.running,
-      lastRunAt: snapshotState.lastRunAt,
-      lastStatus: snapshotState.lastStatus,
-      lastError: snapshotState.lastError,
-      nextRunAt: snapshotState.nextRunAt,
-    },
+    serviceNow: { ...jobs.serviceNow.status },
+    centreon: { ...jobs.centreon.status },
+    dbSnapshots: { ...jobs.dbSnapshots.status },
   };
 }

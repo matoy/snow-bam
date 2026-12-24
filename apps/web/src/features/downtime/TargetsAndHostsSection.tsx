@@ -93,13 +93,15 @@ export function TargetsAndHostsSection({
               <span className="text-[var(--text-secondary)] pl-2 border-l border-[var(--border-color)]">
                 {t('downtime.notifyPreview')}:{' '}
                 {preview.ownerCoordination.notificationsEnabled
-                  ? `${Math.max(
-                      0,
-                      preview.ownerCoordination.willNotifyCount -
-                        (preview.ownerCoordination.stakeholdersEnabled && !notifyStakeholders
-                          ? preview.ownerCoordination.stakeholdersEmails.length
-                          : 0),
-                    )} recipient(s)`
+                  ? t('downtime.recipientCount', {
+                      count: Math.max(
+                        0,
+                        preview.ownerCoordination.willNotifyCount -
+                          (preview.ownerCoordination.stakeholdersEnabled && !notifyStakeholders
+                            ? preview.ownerCoordination.stakeholdersEmails.length
+                            : 0),
+                      ),
+                    })
                   : t('common.disabled')}
               </span>
             </div>
@@ -141,8 +143,8 @@ export function TargetsAndHostsSection({
                       </div>
                       <div className="text-xs text-[var(--text-secondary)]">
                         {tgt.hostName
-                          ? `Centreon: ${tgt.hostName} (${tgt.centreonTargetType})`
-                          : 'Unmonitored'}
+                          ? `Centreon: ${tgt.hostName} (${t(`downtime.targetType.${tgt.centreonTargetType}`)})`
+                          : t('downtime.unmonitored')}
                       </div>
                     </div>
                   </div>
@@ -180,6 +182,7 @@ export function TargetsAndHostsSection({
             aria-hidden="true"
           />
           <input
+            aria-label={t('downtime.manualHostsPlaceholder')}
             type="search"
             value={manualHostSearch}
             onChange={(e) => onManualHostSearchChange(e.target.value)}
@@ -194,7 +197,7 @@ export function TargetsAndHostsSection({
               <div className="p-3 text-xs text-[var(--text-secondary)]">{t('common.loading')}</div>
             ) : hostCandidates.length === 0 ? (
               <div className="p-3 text-xs text-[var(--text-secondary)]">
-                No matching monitored Centreon hosts
+                {t('downtime.noMatchingHosts')}
               </div>
             ) : (
               hostCandidates.map((h) => (
@@ -208,7 +211,7 @@ export function TargetsAndHostsSection({
                     <div className="font-medium truncate">{h.hostName}</div>
                     <div className="text-[11px] text-[var(--text-secondary)] truncate">
                       {[h.hostAddress, h.hostAlias].filter(Boolean).join(' · ') || '—'} ·{' '}
-                      {h.serviceCount} svc
+                      {t('canvas.serviceCount', { count: h.serviceCount })}
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
@@ -236,7 +239,7 @@ export function TargetsAndHostsSection({
                   type="button"
                   onClick={() => onRemoveHost(h.hostId)}
                   className="text-[var(--text-secondary)] hover:text-red-600 cursor-pointer"
-                  aria-label={`Remove ${h.hostName}`}
+                  aria-label={t('common.removeItem', { name: h.hostName })}
                 >
                   <X size={12} />
                 </button>

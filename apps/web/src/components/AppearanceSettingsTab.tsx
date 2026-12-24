@@ -144,8 +144,14 @@ export function AppearanceSettingsTab({ initialConfig, onSaved, onMessage }: Pro
       {/* App Title & Custom Colors */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-4 border-t border-[var(--border-color)]">
         <div className="md:col-span-2">
-          <label className="block text-xs font-medium mb-1">{t('admin.appTitleLabel')}</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="appearance-settings-tab-appTitleLabel"
+          >
+            {t('admin.appTitleLabel')}
+          </label>
           <input
+            id="appearance-settings-tab-appTitleLabel"
             type="text"
             maxLength={48}
             value={draft.appTitle}

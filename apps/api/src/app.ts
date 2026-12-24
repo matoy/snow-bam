@@ -7,10 +7,12 @@ import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import { getEnv } from './config.js';
+import { getEnv, getTrustProxy } from './config.js';
 import { checkDbHealth } from './db/client.js';
 import { getBuildInfo } from './services/version.service.js';
 import { loadSessionHook, verifyCsrfOrigin } from './security/auth.js';
+import { rateLimitKey } from './security/client-ip.js';
+import { PostgresRateLimitStore } from './security/rate-limit-store.js';
 import { authRoutes } from './routes/auth.routes.js';
 import { adminRoutes } from './routes/admin.routes.js';
 import { governanceRoutes } from './routes/governance.routes.js';
@@ -27,7 +29,7 @@ export async function buildApp() {
     logger: {
       level: env.LOG_LEVEL,
     },
-    trustProxy: true,
+    trustProxy: getTrustProxy(),
     bodyLimit: 2 * 1024 * 1024,
   });
 
@@ -37,6 +39,8 @@ export async function buildApp() {
 
   await app.register(rateLimit, {
     global: false,
+    keyGenerator: rateLimitKey,
+    store: PostgresRateLimitStore,
   });
 
   await app.register(helmet, {

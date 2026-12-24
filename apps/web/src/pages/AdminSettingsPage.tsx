@@ -28,6 +28,7 @@ import {
   type AuditLogRow,
   type TabKey,
 } from '../features/admin/types';
+import { formatDateTime } from '../i18n/format';
 
 export function AdminSettingsPage() {
   const { t } = useTranslation();
@@ -189,7 +190,7 @@ export function AdminSettingsPage() {
             <span className="text-[var(--text-secondary)]">
               {t('admin.buildDate')}:{' '}
               <span className="text-[var(--text-primary)]">
-                {new Date(systemQuery.data.buildInfo.buildDate).toLocaleString()}
+                {formatDateTime(systemQuery.data.buildInfo.buildDate)}
               </span>
             </span>
           </div>

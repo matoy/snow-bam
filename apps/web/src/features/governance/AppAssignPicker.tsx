@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AppOption } from './types';
 
 interface AppAssignPickerProps {
@@ -16,6 +17,7 @@ export function AppAssignPicker({
   placeholder,
   disabled = false,
 }: AppAssignPickerProps) {
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -62,7 +64,9 @@ export function AppAssignPicker({
           className="absolute left-0 right-0 mt-1 z-30 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-lg max-h-52 overflow-y-auto py-1"
         >
           {candidates.length === 0 ? (
-            <div className="px-3 py-2 text-xs text-[var(--text-secondary)]">No available apps</div>
+            <div className="px-3 py-2 text-xs text-[var(--text-secondary)]">
+              {t('governance.noAvailableApps')}
+            </div>
           ) : (
             candidates.map((app) => (
               <button

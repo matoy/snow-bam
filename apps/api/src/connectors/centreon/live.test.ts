@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CentreonConfig } from '@snow-bam/shared';
+import { CentreonConfigSchema, type CentreonConfig } from '@snow-bam/shared';
 
 const requestWithTlsMock = vi.fn();
 
@@ -11,7 +11,7 @@ vi.mock('../../security/http-client.js', () => ({
 import { LiveCentreonConnector } from './live.js';
 
 function makeConfig(overrides: Partial<CentreonConfig> = {}): CentreonConfig {
-  return {
+  return CentreonConfigSchema.parse({
     baseUrl: 'https://centreon.example.com',
     apiVersion: 'v26.10',
     authMode: 'api_token',
@@ -31,7 +31,7 @@ function makeConfig(overrides: Partial<CentreonConfig> = {}): CentreonConfig {
     },
     downtimeSuppressesCritical: false,
     ...overrides,
-  };
+  });
 }
 
 function mockRes(status: number, body: unknown) {

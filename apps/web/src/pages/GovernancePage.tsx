@@ -118,7 +118,7 @@ export function GovernancePage({ user }: { user: AuthUser }) {
       queryClient.setQueryData(['auth-me'], { user: res.user });
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' });
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' });
-      navigate('/');
+      void navigate('/');
     },
     onError,
   });
@@ -381,6 +381,7 @@ export function GovernancePage({ user }: { user: AuthUser }) {
             className="flex gap-2"
           >
             <input
+              aria-label={t('governance.createDomain')}
               type="text"
               value={newDomainName}
               onChange={(e) => setNewDomainName(e.target.value)}

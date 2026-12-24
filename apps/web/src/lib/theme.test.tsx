@@ -50,8 +50,8 @@ describe('ThemeProvider', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('title')).toHaveTextContent('Custom Snow-BAM');
+      expect(document.title).toBe('Custom Snow-BAM');
     });
-    expect(document.title).toBe('Custom Snow-BAM');
 
     await user.click(screen.getByRole('button', { name: 'toggle' }));
     expect(screen.getByTestId('theme')).toHaveTextContent('dark');

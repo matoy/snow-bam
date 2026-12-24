@@ -84,11 +84,12 @@ export function CanvasModals({
       >
         <div className="space-y-3">
           <input
+            aria-label={t('canvas.searchCi')}
             type="search"
             autoFocus
             value={thirdPartyQuery}
             onChange={(e) => onThirdPartyQueryChange(e.target.value)}
-            placeholder="Search CI name, FQDN, IP..."
+            placeholder={t('canvas.searchCi')}
             className="input-field w-full"
           />
           <div className="max-h-72 overflow-y-auto divide-y divide-[var(--border-color)] border border-[var(--border-color)] rounded-lg">
@@ -129,30 +130,39 @@ export function CanvasModals({
           className="space-y-3"
         >
           <div>
-            <label className="block text-xs font-medium mb-1">Name</label>
+            <label className="block text-xs font-medium mb-1" htmlFor="canvas-modals-name">
+              {t('common.name')}
+            </label>
             <input
+              id="canvas-modals-name"
               type="text"
               required
               autoFocus
               value={extLabel}
               onChange={(e) => onExtLabelChange(e.target.value)}
-              placeholder="e.g. Third-party Payment SaaS"
+              placeholder={t('canvas.externalNameExample')}
               className="input-field w-full"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Subtitle / Role</label>
+            <label className="block text-xs font-medium mb-1" htmlFor="canvas-modals-subtitleRole">
+              {t('canvas.subtitleRole')}
+            </label>
             <input
+              id="canvas-modals-subtitleRole"
               type="text"
               value={extSubtitle}
               onChange={(e) => onExtSubtitleChange(e.target.value)}
-              placeholder="e.g. External HTTPS API"
+              placeholder={t('canvas.externalRoleExample')}
               className="input-field w-full"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">{t('canvas.icon')}</label>
+            <label className="block text-xs font-medium mb-1" htmlFor="canvas-modals-icon">
+              {t('canvas.icon')}
+            </label>
             <select
+              id="canvas-modals-icon"
               value={extIcon}
               onChange={(e) => onExtIconChange(e.target.value as IconKey)}
               className="input-field w-full"
@@ -184,6 +194,7 @@ export function CanvasModals({
           <p className="text-xs text-[var(--text-secondary)]">{t('canvas.haExplain')}</p>
           <div className="flex gap-2">
             <input
+              aria-label={t('canvas.poolName')}
               type="text"
               value={newPoolName}
               onChange={(e) => onNewPoolNameChange(e.target.value)}
@@ -217,7 +228,7 @@ export function CanvasModals({
                 <div>
                   <span className="font-semibold">{g.name}</span>
                   <span className="ml-2 text-xs text-[var(--text-secondary)]">
-                    min healthy: {g.minHealthy}
+                    {t('canvas.minHealthy')}: {g.minHealthy}
                   </span>
                 </div>
                 <button

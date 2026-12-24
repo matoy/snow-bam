@@ -6,13 +6,13 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/health/**/*.ts', 'src/rbac/**/*.ts', 'src/icons/**/*.ts'],
+      include: ['src/**/*.ts'],
       exclude: ['src/**/*.test.ts', 'src/index.ts'],
       thresholds: {
-        lines: 80,
-        functions: 80,
-        branches: 80,
-        statements: 80,
+        lines: 93,
+        functions: 92,
+        branches: 88,
+        statements: 92,
       },
     },
   },

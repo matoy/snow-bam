@@ -33,6 +33,7 @@ import { useToast } from '../lib/toast-context';
 import { changeAppLanguage } from '../i18n';
 import { HELP_TOPICS } from '../data/helpContent';
 import { ModalDialog } from './ModalDialog';
+import { formatDateTime } from '../i18n/format';
 
 interface LayoutProps {
   user: AuthUser;
@@ -81,7 +82,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
       queryClient.setQueryData(['auth-me'], { user: res.user });
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' });
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' });
-      navigate('/');
+      void navigate('/');
     },
   });
 
@@ -92,7 +93,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
       queryClient.setQueryData(['auth-me'], { user: res.user });
       queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' });
       void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== 'auth-me' });
-      navigate('/');
+      void navigate('/');
     },
     onError: (err) => {
       showToast('error', err instanceof Error ? err.message : t('impersonation.exitFailed'));
@@ -150,7 +151,10 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
   };
 
   const effectiveRoleLabel =
-    user.globalRole ?? user.domainMemberships[0]?.role ?? user.teamMemberships[0]?.role ?? 'USER';
+    user.globalRole ??
+    user.domainMemberships[0]?.role ??
+    user.teamMemberships[0]?.role ??
+    t('nav.userRole');
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
@@ -172,7 +176,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
             </span>
             {user.status === 'INVITED' && (
               <span className="px-1.5 py-0.5 rounded bg-slate-950/15 font-bold uppercase text-[10px]">
-                INVITED
+                {t('governance.invitedBadge')}
               </span>
             )}
           </div>
@@ -210,7 +214,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
             <span>{branding.appTitle || t('app.name')}</span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
+          <nav className="hidden md:flex items-center gap-1" aria-label={t('nav.mainNavigation')}>
             {navItems.map((item) => {
               const Icon = item.icon;
               const active =
@@ -285,19 +289,12 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
               setHelpOpen(false);
             }}
             className="relative p-2 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
-            aria-label={
-              (notifQuery.data?.unreadCount ?? 0) > 0
-                ? `${t('nav.notifications')} (${notifQuery.data?.unreadCount})`
-                : t('nav.notifications')
-            }
             title={t('nav.notifications')}
           >
             <Bell size={18} aria-hidden="true" />
+            <span className="sr-only">{t('nav.notifications')}</span>{' '}
             {(notifQuery.data?.unreadCount ?? 0) > 0 && (
-              <span
-                aria-hidden="true"
-                className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center"
-              >
+              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
                 {notifQuery.data?.unreadCount}
               </span>
             )}
@@ -327,16 +324,13 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
               {user.globalRole ??
                 user.domainMemberships[0]?.role ??
                 user.teamMemberships[0]?.role ??
-                'USER'}
+                t('nav.userRole')}
             </span>
           </div>
 
           <button
             type="button"
-            onClick={async () => {
-              await onLogout();
-              navigate('/login');
-            }}
+            onClick={() => void onLogout().then(() => navigate('/login'))}
             className="p-2 rounded-lg hover:bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
             aria-label={t('nav.logout')}
             title={t('nav.logout')}
@@ -349,7 +343,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
       {/* Mobile navigation strip */}
       <nav
         className="md:hidden flex items-center gap-1 overflow-x-auto px-3 py-2 border-b border-[var(--border-color)] bg-[var(--bg-surface)]"
-        aria-label="Mobile navigation"
+        aria-label={t('nav.mobileNavigation')}
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -384,14 +378,14 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
                   onClick={() => markAllRead.mutate()}
                   className="text-xs text-[var(--accent)] hover:underline"
                 >
-                  Mark all read
+                  {t('nav.markAllRead')}
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setNotifOpen(false)}
                 className="p-1 rounded hover:bg-[var(--bg-subtle)]"
-                aria-label="Close"
+                aria-label={t('common.close')}
               >
                 <X size={16} />
               </button>
@@ -400,7 +394,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
           <div className="flex-1 overflow-y-auto divide-y divide-[var(--border-color)]">
             {(notifQuery.data?.items ?? []).length === 0 ? (
               <p className="p-6 text-sm text-[var(--text-secondary)] text-center">
-                No notifications yet.
+                {t('nav.noNotifications')}
               </p>
             ) : (
               notifQuery.data?.items.map((n) => (
@@ -413,7 +407,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
                     {n.body}
                   </pre>
                   <div className="mt-2 text-[10px] text-[var(--text-secondary)]">
-                    {new Date(n.createdAt).toLocaleString()}
+                    {formatDateTime(n.createdAt)}
                   </div>
                 </div>
               ))
@@ -437,7 +431,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
               type="button"
               onClick={() => setHelpOpen(false)}
               className="p-1 rounded hover:bg-[var(--bg-subtle)]"
-              aria-label="Close"
+              aria-label={t('common.close')}
             >
               <X size={16} />
             </button>
@@ -475,6 +469,7 @@ export function Layout({ user, onLogout, children }: LayoutProps) {
         <div className="space-y-3">
           <p className="text-xs text-[var(--text-secondary)]">{t('impersonation.modalSubtitle')}</p>
           <input
+            aria-label={t('impersonation.searchPlaceholder')}
             type="search"
             value={impSearch}
             onChange={(e) => setImpSearch(e.target.value)}

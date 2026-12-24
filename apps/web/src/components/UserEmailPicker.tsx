@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserPlus } from 'lucide-react';
 
@@ -39,6 +39,7 @@ export function UserEmailPicker({
 }: UserEmailPickerProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  const listId = useId();
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -66,13 +67,15 @@ export function UserEmailPicker({
 
   const exactMatch = users.some((u) => u.email.toLowerCase() === query);
   const looksLikeEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+  const hasSuggestions = matches.length > 0 || (looksLikeEmail && !exactMatch);
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <input
         type="text"
         role="combobox"
-        aria-expanded={open}
+        aria-expanded={open && hasSuggestions}
+        aria-controls={listId}
         aria-autocomplete="list"
         aria-label={ariaLabel ?? placeholder}
         name={name}
@@ -98,9 +101,11 @@ export function UserEmailPicker({
         className="input-field text-xs w-full"
       />
 
-      {open && (matches.length > 0 || (looksLikeEmail && !exactMatch)) && (
+      {open && hasSuggestions && (
         <div
+          id={listId}
           role="listbox"
+          aria-label={ariaLabel ?? placeholder}
           className="absolute left-0 right-0 mt-1 z-30 rounded-lg border border-[var(--border-color)] bg-[var(--bg-surface)] shadow-lg max-h-56 overflow-y-auto py-1"
         >
           {matches.map((u) => (

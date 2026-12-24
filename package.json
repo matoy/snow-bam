@@ -23,6 +23,8 @@
     "test": "npm run build --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/api && npm run test --workspace=@snow-bam/web",
     "test:coverage": "npm run build --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/api && npm run test:coverage --workspace=@snow-bam/web",
     "test:e2e": "playwright test",
+    "test:load": "node scripts/load-test.mjs",
+    "test:mutation": "npm run test:mutation --workspace=@snow-bam/shared",
     "verify:local": "npm run format:check && npm run build --workspace=@snow-bam/shared && npm run typecheck && npm run lint && npm run test",
     "db:migrate": "npm run db:migrate --workspace=@snow-bam/api"
   },
@@ -30,13 +32,17 @@
     "@axe-core/playwright": "^4.10.2",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.52.0",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "concurrently": "^10.1.0",
     "eslint": "^10.17.0",
+    "eslint-plugin-jsx-a11y-x": "^0.2.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "prettier": "^3.5.3",
-    "typescript": "^5.8.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }

@@ -13,10 +13,12 @@ import {
   canReadDomain,
   canReadTeam,
   canUseManualDowntimeWindow,
+  getManagedDomainIds,
+  getManagedTeamIds,
+  hasGlobalReadAccess,
   requiresOwnerCoordinationSafeguard,
-  type AppScope,
-  type AuthUser,
 } from './permissions.js';
+import type { AppScope, AuthUser } from '../types/rbac.js';
 
 const DOMAIN_A = '11111111-1111-4111-8111-111111111111';
 const DOMAIN_B = '22222222-2222-4222-8222-222222222222';
@@ -182,5 +184,85 @@ describe('RBAC permissions (8 orthogonal roles, multi-domain, multi-team)', () =
     expect(canEditApp(impersonatedViewer, APP_A1)).toBe(false);
     expect(canAccessAdminSettings(impersonatedViewer)).toBe(false);
     expect(canInitiateDowntime(impersonatedViewer)).toBe(true);
+  });
+});
+
+describe('access matrix', () => {
+  // Rights on domain A and its team A1, then on the unrelated domain B and team B1
+  const rights: Record<string, (user: AuthUser) => boolean> = {
+    settings: canAccessAdminSettings,
+    domains: canManageDomains,
+    assign: canAssignAppsGlobally,
+    governance: canAccessGovernancePage,
+    readAll: hasGlobalReadAccess,
+    downtime: canInitiateDowntime,
+    readDomain: (user) => canReadDomain(user, DOMAIN_A),
+    domainApps: (user) => canManageDomainApps(user, DOMAIN_A),
+    readTeam: (user) => canReadTeam(user, TEAM_A1, DOMAIN_A),
+    editTeam: (user) => canEditTeam(user, TEAM_A1, DOMAIN_A),
+    members: (user) => canManageTeamMembers(user, TEAM_A1, DOMAIN_A),
+    readApp: (user) => canReadApp(user, APP_A1),
+    editApp: (user) => canEditApp(user, APP_A1),
+    readOther: (user) =>
+      canReadApp(user, APP_B1) ||
+      canReadDomain(user, DOMAIN_B) ||
+      canReadTeam(user, TEAM_B1, DOMAIN_B),
+    editOther: (user) =>
+      canEditApp(user, APP_B1) ||
+      canManageDomainApps(user, DOMAIN_B) ||
+      canEditTeam(user, TEAM_B1, DOMAIN_B),
+    otherMembers: (user) => canManageTeamMembers(user, TEAM_B1, DOMAIN_B),
+  };
+  const domain = (role: 'DOMAIN_MANAGER' | 'DOMAIN_VIEWER') => ({
+    domainMemberships: [{ domainId: DOMAIN_A, role }],
+  });
+  const team = (role: 'TEAM_MANAGER' | 'TEAM_EDITOR' | 'TEAM_VIEWER') => ({
+    teamMemberships: [{ teamId: TEAM_A1, domainId: DOMAIN_A, role }],
+  });
+  const readDomain = 'downtime readDomain readTeam readApp';
+  const readTeam = 'downtime readTeam readApp';
+
+  it.each<[string, Partial<AuthUser>, string]>([
+    ['global admin', { globalRole: 'GLOBAL_ADMIN' }, Object.keys(rights).join(' ')],
+    [
+      'global editor',
+      { globalRole: 'GLOBAL_EDITOR' },
+      `${readDomain} assign governance readAll domainApps editTeam editApp readOther editOther`,
+    ],
+    ['global reader', { globalRole: 'GLOBAL_READER' }, `${readDomain} readAll readOther`],
+    [
+      'domain manager',
+      domain('DOMAIN_MANAGER'),
+      `${readDomain} governance domainApps editTeam members editApp`,
+    ],
+    ['domain viewer', domain('DOMAIN_VIEWER'), readDomain],
+    ['team manager', team('TEAM_MANAGER'), `${readTeam} governance editTeam members editApp`],
+    ['team editor', team('TEAM_EDITOR'), `${readTeam} editTeam editApp`],
+    ['team viewer', team('TEAM_VIEWER'), readTeam],
+    ['user without role', {}, 'downtime'],
+    ['disabled admin', { globalRole: 'GLOBAL_ADMIN', status: 'DISABLED' }, ''],
+    [
+      'disabled manager',
+      { ...domain('DOMAIN_MANAGER'), ...team('TEAM_MANAGER'), status: 'DISABLED' },
+      '',
+    ],
+  ])('gives a %s exactly the expected rights', (_role, user, expected) => {
+    const granted = Object.keys(rights).filter((right) => rights[right]!(makeUser(user)));
+    expect(granted.sort()).toEqual(expected.split(' ').filter(Boolean).sort());
+  });
+
+  it('lists only the domains and teams a user manages', () => {
+    const user = makeUser({
+      domainMemberships: [
+        { domainId: DOMAIN_A, role: 'DOMAIN_MANAGER' },
+        { domainId: DOMAIN_B, role: 'DOMAIN_VIEWER' },
+      ],
+      teamMemberships: [
+        { teamId: TEAM_A1, domainId: DOMAIN_A, role: 'TEAM_EDITOR' },
+        { teamId: TEAM_B1, domainId: DOMAIN_B, role: 'TEAM_MANAGER' },
+      ],
+    });
+    expect(getManagedDomainIds(user)).toEqual([DOMAIN_A]);
+    expect(getManagedTeamIds(user)).toEqual([TEAM_B1]);
   });
 });

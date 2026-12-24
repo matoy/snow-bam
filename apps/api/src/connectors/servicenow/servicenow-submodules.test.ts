@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ServiceNowConfigSchema,
   resolveEffectiveCmdbSchema,
+  CmdbRelationRuleSchema,
   type CmdbRelationRule,
   type ServiceNowConfig,
 } from '@snow-bam/shared';
@@ -183,30 +184,36 @@ describe('ServiceNow mapper helpers', () => {
       ]),
     ).toBe(false);
 
-    const p2c: CmdbRelationRule = {
+    const p2c = CmdbRelationRuleSchema.parse({
       id: 'r1',
       enabled: true,
       relationType: 'Depends on::Used by',
       direction: 'parent_to_child',
       fromClasses: ['cmdb_ci_business_app'],
       toClasses: ['cmdb_ci_linux_server'],
-    };
-    const c2p: CmdbRelationRule = {
+      label: 'p2c',
+      role: 'environment_to_component',
+    });
+    const c2p = CmdbRelationRuleSchema.parse({
       id: 'r2',
       enabled: true,
       relationType: 'Depends on::Used by',
       direction: 'child_to_parent',
       fromClasses: ['cmdb_ci_linux_server'],
       toClasses: ['cmdb_ci_business_app'],
-    };
-    const bidi: CmdbRelationRule = {
+      label: 'c2p',
+      role: 'environment_to_component',
+    });
+    const bidi = CmdbRelationRuleSchema.parse({
       id: 'r3',
       enabled: true,
       relationType: 'Depends on::Used by',
-      direction: 'bidirectional',
+      direction: 'both',
       fromClasses: ['cmdb_ci_linux_server'],
       toClasses: ['cmdb_ci_business_app'],
-    };
+      label: 'bidi',
+      role: 'environment_to_component',
+    });
     expect(relationMatchesClassFilters(rel, items, [p2c])).toBe(true);
     expect(relationMatchesClassFilters(rel, items, [c2p])).toBe(true);
     expect(relationMatchesClassFilters(rel, items, [bidi])).toBe(true);

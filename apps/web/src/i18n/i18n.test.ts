@@ -20,14 +20,14 @@ function flattenKeys(obj: Record<string, unknown>, prefix = ''): Map<string, str
 }
 
 describe('i18n locale parity', () => {
-  const base = flattenKeys(en as Record<string, unknown>);
+  const base = flattenKeys(en);
   const baseKeys = Array.from(base.keys()).sort();
 
   const locales: Array<[string, Record<string, unknown>]> = [
-    ['en', en as Record<string, unknown>],
-    ['fr', fr as Record<string, unknown>],
-    ['es', es as Record<string, unknown>],
-    ['de', de as Record<string, unknown>],
+    ['en', en],
+    ['fr', fr],
+    ['es', es],
+    ['de', de],
   ];
 
   for (const [code, dict] of locales) {

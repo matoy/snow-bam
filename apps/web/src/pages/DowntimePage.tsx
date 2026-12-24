@@ -171,7 +171,7 @@ export function DowntimePage() {
       const summary = t('downtime.applySummary', {
         success: t('downtime.success'),
         count: res.appliedCount,
-        status: res.notificationStatus,
+        status: t(`runStatus.${res.notificationStatus}`, res.notificationStatus),
       });
       setFeedback({ ok: true, text: summary });
       showToast('success', summary);

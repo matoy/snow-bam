@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { NotificationConfig } from '@snow-bam/shared';
+import { NotificationConfigSchema, type NotificationConfig } from '@snow-bam/shared';
 
 const getNotificationConfigMock = vi.fn();
 const getSecretMock = vi.fn();
@@ -39,7 +39,7 @@ vi.mock('../connectors/factory.js', () => ({
 import { dispatchChangeNotification, sendTestNotification } from './notification.service.js';
 
 function baseConfig(overrides: Partial<NotificationConfig> = {}): NotificationConfig {
-  return {
+  return NotificationConfigSchema.parse({
     enabled: true,
     inAppEnabled: false,
     ownerLookupLevel: 'business_app',
@@ -72,7 +72,7 @@ function baseConfig(overrides: Partial<NotificationConfig> = {}): NotificationCo
       format: 'generic',
     },
     ...overrides,
-  };
+  });
 }
 
 describe('notification.service', () => {
@@ -121,7 +121,7 @@ describe('notification.service', () => {
       })
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: true });
-    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    globalThis.fetch = fetchMock;
 
     getNotificationConfigMock.mockResolvedValue(
       baseConfig({

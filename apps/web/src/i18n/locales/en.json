@@ -14,7 +14,12 @@
     "notifications": "Notifications",
     "contextualHelp": "Page Help",
     "darkMode": "Toggle Dark Mode",
-    "language": "Language"
+    "language": "Language",
+    "mainNavigation": "Main navigation",
+    "mobileNavigation": "Mobile navigation",
+    "markAllRead": "Mark all read",
+    "noNotifications": "No notifications yet.",
+    "userRole": "USER"
   },
   "status": {
     "OK": "OK",
@@ -52,7 +57,23 @@
     "yes": "Yes",
     "no": "No",
     "na": "N/A",
-    "info": "Info"
+    "info": "Info",
+    "remove": "Remove",
+    "solid": "Solid",
+    "dashed": "Dashed",
+    "name": "Name",
+    "status": "Status",
+    "description": "Description",
+    "direction": "Direction",
+    "category": "Category",
+    "optionsFilter": "Filter...",
+    "noOptions": "No options",
+    "any": "any",
+    "removeItem": "Remove {{name}}",
+    "clear": "Clear",
+    "unitB": "B",
+    "unitKb": "KB",
+    "unitMb": "MB"
   },
   "login": {
     "title": "Sign in to Snow-BAM",
@@ -99,7 +120,14 @@
     "outbound": "Outbound",
     "components": "components",
     "openDiagram": "Open Architecture Diagram",
-    "scheduleDowntime": "Schedule Downtime"
+    "scheduleDowntime": "Schedule Downtime",
+    "notFound": "Application not found or access denied.",
+    "domain": "Domain:",
+    "criticality": "Criticality:",
+    "owner": "Owner:",
+    "support": "Support:",
+    "interface": "Interface",
+    "counterpart": "Counterpart App"
   },
   "monitoring": {
     "title": "Monitoring rules",
@@ -223,7 +251,24 @@
     "resetConfirmButton": "Reset Diagram",
     "resetLocalToast": "Diagram reset locally — click Save Changes to persist.",
     "resetPendingBanner": "Unsaved local reset applied.",
-    "resetPendingBindingsNote": "Centreon bindings will reset to Auto-match on save."
+    "resetPendingBindingsNote": "Centreon bindings will reset to Auto-match on save.",
+    "searchCi": "Search CI name, FQDN, IP...",
+    "externalNameExample": "e.g. Third-party Payment SaaS",
+    "subtitleRole": "Subtitle / Role",
+    "externalRoleExample": "e.g. External HTTPS API",
+    "widthPx": "Width (px)",
+    "heightPx": "Height (px)",
+    "members": "Members",
+    "manual": "Manual",
+    "deviceType": "Device Type",
+    "vendor": "Vendor",
+    "support": "Support",
+    "searchHost": "Search Centreon host...",
+    "optionalServices": "Optional: select specific services (shared host)",
+    "applyBinding": "Apply Binding",
+    "poolSummary": "{{healthy}}/{{total}} OK (min {{min}})",
+    "serviceCount_one": "{{count}} service",
+    "serviceCount_other": "{{count}} services"
   },
   "downtime": {
     "title": "Schedule Centreon Downtime",
@@ -294,7 +339,22 @@
     "historyColNotifications": "Notifications",
     "historyColWhen": "When",
     "safeguardConfirmedStatus": "Confirmed",
-    "applySummary": "{{success}} ({{count}} target(s), notifications: {{status}})"
+    "applySummary": "{{success}} ({{count}} target(s), notifications: {{status}})",
+    "unmonitored": "Unmonitored",
+    "noMatchingHosts": "No matching monitored Centreon hosts",
+    "chgExample": "e.g. CHG0012345",
+    "recipientCount_one": "{{count}} recipient",
+    "recipientCount_other": "{{count}} recipients",
+    "targetType": {
+      "host": "host",
+      "service": "service",
+      "services": "services",
+      "none": "none"
+    },
+    "mode": {
+      "chg": "CHG",
+      "manual": "Manual"
+    }
   },
   "governance": {
     "title": "Governance & RBAC",
@@ -345,7 +405,16 @@
     "selectedGroupsCount": "{{count}} selected",
     "syncTeamApps": "Sync matching Business Apps from Managed By Group",
     "autoAssignTeamApps": "Auto-assign matching Business Apps now (additive)",
-    "autoAssignTeamAppsCount": "Auto-assign matching Business Apps now (additive, {{count}} found)"
+    "autoAssignTeamAppsCount": "Auto-assign matching Business Apps now (additive, {{count}} found)",
+    "noAvailableApps": "No available apps",
+    "invitedBadge": "INVITED",
+    "email": "Email",
+    "globalRole": "Global Role",
+    "addAppShort": "+ App",
+    "domainMembers": "Domain Members",
+    "appCount_one": "{{count}} app",
+    "appCount_other": "{{count}} apps",
+    "memberRole": "Member role"
   },
   "domains": {
     "title": "Domains Overview",
@@ -386,7 +455,10 @@
     "colScope": "Scope",
     "colStatus": "Status",
     "colProgress": "Progress",
-    "colDetails": "Summary"
+    "colDetails": "Summary",
+    "runSummary": "{{done}}/{{total}} apps · {{items}} CIs · {{hosts}} hosts",
+    "itemCount_one": "{{count}} item",
+    "itemCount_other": "{{count}} items"
   },
   "admin": {
     "title": "Global Admin Settings",
@@ -502,7 +574,21 @@
     "dbPreviewColBackup": "Backup",
     "dbPreviewColDelta": "Delta",
     "dbPreviewSecretsIncluded": "Secrets included",
-    "dbPreviewSecretsExcluded": "Secrets excluded"
+    "dbPreviewSecretsExcluded": "Secrets excluded",
+    "dbTrigger": {
+      "manual": "Manual",
+      "scheduled": "Scheduled",
+      "pre_import": "Pre-import"
+    },
+    "dbDeleteSnapshot": "Delete snapshot {{name}}",
+    "dbHttpError": "The server refused the operation (HTTP {{status}}).",
+    "dbPreviewAuditMerge": "Audit log: restoring only adds missing entries. Existing entries are never deleted.",
+    "dbWarning": {
+      "secrets_excluded": "This backup does not include encrypted connector/OIDC secrets; existing secrets will be kept.",
+      "admin_preserved": "Your current administrator account is absent from this backup and will be preserved along with your active session.",
+      "cmdb_drop": "CMDB items will drop from {{current}} to {{backup}}."
+    },
+    "webhookFormat": "Webhook format"
   },
   "impersonation": {
     "button": "Impersonate User",
@@ -524,5 +610,112 @@
     "title": "Something went wrong",
     "description": "An unexpected rendering error occurred. Reload the page to continue.",
     "reload": "Reload page"
+  },
+  "cmdbSchema": {
+    "relationshipsTable": "Relationships Table",
+    "changeTable": "Change Request Table",
+    "colOn": "On",
+    "label": "Label",
+    "classTable": "Class / Table",
+    "match": "Match",
+    "kind": "Kind",
+    "categoryDeviceType": "Category / Device Type",
+    "diagram": "Diagram",
+    "exact": "Exact",
+    "contains": "Contains",
+    "showOnDiagram": "Show on diagram",
+    "role": "Role",
+    "relationType": "Relation Type",
+    "fromClasses": "From Classes",
+    "toClasses": "To Classes",
+    "edge": "Edge",
+    "edgeLabel": "label",
+    "enableItem": "Enable {{name}}",
+    "showItemOnDiagram": "Show {{name}} on diagram"
+  },
+  "connector": {
+    "centreonBaseUrl": "Centreon Base URL",
+    "apiVersion": "API Version",
+    "apiVersionHint": "latest or v26.10",
+    "effectiveApiBase": "Effective API base:",
+    "apiAuthMode": "API v2 Auth Mode",
+    "apiToken": "API Token",
+    "sessionToken": "Username / Password (X-AUTH-TOKEN)",
+    "apiTokenWriteOnly": "API Token (write-only)",
+    "enterApiToken": "Enter API token",
+    "username": "Username",
+    "passwordWriteOnly": "Password (write-only)",
+    "enterPassword": "Enter password",
+    "verifyTls": "Verify TLS certificate (recommended — uncheck only if using a self-signed endpoint without a CA cert)",
+    "customCa": "Custom CA Certificate (PEM, optional)",
+    "centreonCaHint": "Paste your internal/corporate root or intermediate CA certificate to trust Centreon while keeping TLS verification enabled.",
+    "snowCaHint": "Paste your internal/corporate root or intermediate CA certificate to trust ServiceNow while keeping TLS verification enabled.",
+    "suppressDowntime": "Suppress CRITICAL status escalation for components currently in Centreon downtime",
+    "deepLinkTemplate": "Deep Link Template (optional)",
+    "deepLinkPlaceholder": "Leave blank for built-in Centreon 26.10 Resources Status link",
+    "mockHint": "Built-in generic demo dataset (no external API required).",
+    "liveHint": "Connect directly to live ServiceNow & Centreon 26.10 APIs.",
+    "syncNow": "Sync Catalog & Centreon Now",
+    "instanceUrl": "Instance URL",
+    "authMode": "Auth Mode",
+    "basicAuth": "Basic Auth",
+    "oauthClient": "OAuth2 Client Credentials",
+    "itDomainField": "Custom IT Domain Field",
+    "criticalityField": "Custom Business Criticality Field",
+    "clientId": "Client ID",
+    "clientSecret": "Client Secret",
+    "clientSecretWriteOnly": "Client Secret (write-only)",
+    "enterClientSecret": "Enter client secret",
+    "modeSaved": "Connector mode updated",
+    "centreonSaved": "Centreon settings saved",
+    "snowSaved": "ServiceNow settings saved",
+    "deepLinkHint": "When blank, Snow-BAM builds a native Centreon 26.10 Resources Status link filtering <code>{{filter}}</code> and opening the host Services/Alerts drawer (bypassing browser-cached filters). Placeholders: <code>{{placeholders}}</code>."
+  },
+  "notif": {
+    "changePolicy": "Change & Downtime Policy",
+    "policy": "Policy",
+    "policySaved": "Change policy saved",
+    "saved": "Notification settings saved",
+    "levelApp": "Business Application",
+    "levelService": "Business Service (Environment)",
+    "levelServiceThenApp": "Business Service → Business App fallback",
+    "levelAppThenService": "Business App → Business Service fallback",
+    "extraRecipients": "Extra static emails (comma separated, e.g. cab@example.com)",
+    "inApp": "In-App Notifications (Bell drawer)",
+    "smtp": "SMTP Email",
+    "smtpHost": "SMTP host",
+    "port": "Port",
+    "smtpPassword": "SMTP password",
+    "graph": "Microsoft Graph API (M365 sendMail)",
+    "tenantId": "Tenant ID",
+    "senderUpn": "Sender UPN (noreply@example.com)",
+    "webhook": "HTTP Webhook (Teams / Slack / Power Automate)",
+    "genericJson": "Generic JSON",
+    "sendTest": "Send Test"
+  },
+  "oidc": {
+    "redirectUri": "Redirect URI:",
+    "enable": "Enable Microsoft Entra ID OIDC SSO",
+    "tenantId": "Entra Tenant ID",
+    "keepLocalAdmin": "Keep break-glass local admin enabled (cannot be disabled until an Entra Global Admin exists)",
+    "testDiscovery": "Test Discovery",
+    "saved": "OIDC settings saved"
+  },
+  "runStatus": {
+    "idle": "Idle",
+    "never": "Never run",
+    "running": "Running",
+    "succeeded": "Succeeded",
+    "failed": "Failed",
+    "skipped": "Skipped",
+    "disabled": "Disabled",
+    "sent": "Sent",
+    "partial": "Partial"
+  },
+  "runScope": {
+    "full": "Full",
+    "catalog": "Catalog",
+    "auto_servicenow": "ServiceNow (auto)",
+    "auto_centreon": "Centreon (auto)"
   }
 }

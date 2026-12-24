@@ -1,4 +1,5 @@
 import type { DowntimePreviewResponse, UpcomingChangeItem } from '@snow-bam/shared';
+import { formatDateTime } from '../../i18n/format';
 
 export interface EnvOption {
   id: string;
@@ -51,16 +52,8 @@ export function toDatetimeLocal(iso: string | null | undefined, fallbackOffsetHo
 
 export function formatWindow(startIso: string | null, endIso: string | null): string {
   if (!startIso && !endIso) return '—';
-  const fmt = (iso: string) => {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleString(undefined, {
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
+  const fmt = (iso: string) =>
+    formatDateTime(iso, { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   if (startIso && endIso) return `${fmt(startIso)} → ${fmt(endIso)}`;
   return startIso ? fmt(startIso) : fmt(endIso!);
 }

@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, sql } from 'drizzle-orm';
 import { getDb } from '../../db/client.js';
 import { cmdbSyncRuns } from '../../db/schema.js';
 
@@ -75,6 +75,16 @@ export async function pruneOldSyncRuns(keepLatest = 200): Promise<void> {
       OFFSET ${keepLatest}
     )
   `);
+}
+
+export async function getLastSyncRunStart(scope: string): Promise<Date | null> {
+  const [run] = await getDb()
+    .select({ startedAt: cmdbSyncRuns.startedAt })
+    .from(cmdbSyncRuns)
+    .where(eq(cmdbSyncRuns.scope, scope))
+    .orderBy(desc(cmdbSyncRuns.startedAt))
+    .limit(1);
+  return run?.startedAt ?? null;
 }
 
 export async function hasActiveSyncRun(scopes: string[]): Promise<boolean> {

@@ -104,7 +104,7 @@ export function LoginPage({ onSuccess }: LoginPageProps) {
         )}
 
         {(providersQuery.data?.breakGlassLocalEnabled ?? true) && (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
             {providersQuery.data?.oidcEnabled && (
               <div className="relative text-center my-2">
                 <hr className="border-[var(--border-color)]" />

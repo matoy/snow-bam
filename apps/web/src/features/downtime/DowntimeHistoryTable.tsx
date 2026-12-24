@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { DowntimeHistoryItem } from './types';
+import { formatDateTime } from '../../i18n/format';
 
 interface DowntimeHistoryTableProps {
   items: DowntimeHistoryItem[];
@@ -32,13 +33,15 @@ export function DowntimeHistoryTable({ items }: DowntimeHistoryTableProps) {
             {items.map((h) => (
               <tr key={h.id}>
                 <th className="px-3 py-2 font-medium">{h.environmentName}</th>
-                <td className="px-3 py-2">{h.chgNumber ?? h.mode}</td>
+                <td className="px-3 py-2">{h.chgNumber ?? t(`downtime.mode.${h.mode}`, h.mode)}</td>
                 <td className="px-3 py-2">{h.actorEmail}</td>
                 <td className="px-3 py-2">
                   {h.safeguardConfirmed ? t('downtime.safeguardConfirmedStatus') : t('common.na')}
                 </td>
-                <td className="px-3 py-2">{h.notificationStatus}</td>
-                <td className="px-3 py-2">{new Date(h.createdAt).toLocaleString()}</td>
+                <td className="px-3 py-2">
+                  {t(`runStatus.${h.notificationStatus}`, h.notificationStatus)}
+                </td>
+                <td className="px-3 py-2">{formatDateTime(h.createdAt)}</td>
               </tr>
             ))}
           </tbody>

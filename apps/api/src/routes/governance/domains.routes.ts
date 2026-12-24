@@ -6,6 +6,7 @@ import { getDb } from '../../db/client.js';
 import { cmdbItems, domainApplications, domainMemberships, domains } from '../../db/schema.js';
 import {
   requireDomainManagementGlobal,
+  requireAuth,
   requireDomainManager,
   requireGlobalAdmin,
 } from '../../security/auth.js';
@@ -184,6 +185,7 @@ export async function governanceDomainRoutes(app: FastifyInstance): Promise<void
   });
 
   app.post('/api/v1/governance/domains/:domainId/members', async (req, reply) => {
+    if (!requireAuth(req, reply)) return;
     const { domainId } = req.params as { domainId: string };
     const parsed = z
       .object({

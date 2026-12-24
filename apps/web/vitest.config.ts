@@ -4,19 +4,21 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   test: {
+    // Large pages are slow to render with coverage instrumentation
+    testTimeout: 15_000,
     environment: 'jsdom',
     globals: false,
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/components/**/*.{ts,tsx}', 'src/i18n/**/*.{ts,tsx}', 'src/lib/**/*.{ts,tsx}'],
-      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**'],
+      include: ['src/**/*.{ts,tsx}'],
+      exclude: ['src/**/*.test.{ts,tsx}', 'src/test/**', 'src/main.tsx', 'src/**/*.d.ts'],
       thresholds: {
-        lines: 55,
-        statements: 55,
+        lines: 66,
+        statements: 65,
         functions: 50,
-        branches: 45,
+        branches: 60,
       },
     },
   },

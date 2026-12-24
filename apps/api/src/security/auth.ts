@@ -27,6 +27,7 @@ import {
   users,
 } from '../db/schema.js';
 import { generateOpaqueToken, sha256Hex } from './crypto.js';
+import { getClientIp } from './client-ip.js';
 import { getEnv } from '../config.js';
 
 export const SESSION_COOKIE_NAME = 'snow_bam_session';
@@ -119,7 +120,7 @@ export async function createUserSession(
     userId,
     tokenHash,
     expiresAt,
-    ipAddress: req.ip ?? null,
+    ipAddress: getClientIp(req),
     userAgent: req.headers['user-agent'] ?? null,
   });
 

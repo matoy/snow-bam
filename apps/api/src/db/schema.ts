@@ -452,3 +452,9 @@ export const dbSnapshots = pgTable(
   },
   (t) => [index('db_snapshots_created_at_idx').on(t.createdAt)],
 );
+
+export const rateLimitCounters = pgTable('rate_limit_counters', {
+  key: text('key').primaryKey(),
+  hits: integer('hits').notNull(),
+  resetAt: timestamp('reset_at', { withTimezone: true }).notNull(),
+});

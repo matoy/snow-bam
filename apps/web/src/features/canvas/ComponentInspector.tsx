@@ -144,7 +144,7 @@ export function ComponentInspector({
         )}
         {selectedNode.category && (
           <>
-            <dt className="text-[var(--text-secondary)]">Category</dt>
+            <dt className="text-[var(--text-secondary)]">{t('common.category')}</dt>
             <dd>{selectedNode.category}</dd>
           </>
         )}
@@ -153,20 +153,20 @@ export function ComponentInspector({
           if (!dt) return null;
           return (
             <>
-              <dt className="text-[var(--text-secondary)]">Device Type</dt>
+              <dt className="text-[var(--text-secondary)]">{t('canvas.deviceType')}</dt>
               <dd>{dt}</dd>
             </>
           );
         })()}
         {selectedNode.manufacturer && (
           <>
-            <dt className="text-[var(--text-secondary)]">Vendor</dt>
+            <dt className="text-[var(--text-secondary)]">{t('canvas.vendor')}</dt>
             <dd>{selectedNode.manufacturer}</dd>
           </>
         )}
         {selectedNode.supportGroup && (
           <>
-            <dt className="text-[var(--text-secondary)]">Support</dt>
+            <dt className="text-[var(--text-secondary)]">{t('canvas.support')}</dt>
             <dd>{selectedNode.supportGroup}</dd>
           </>
         )}
@@ -175,8 +175,14 @@ export function ComponentInspector({
       {canEdit && (
         <div className="space-y-3 border-t border-[var(--border-color)] pt-3">
           <div>
-            <label className="block text-xs font-semibold mb-1">{t('canvas.impact')}</label>
+            <label
+              className="block text-xs font-semibold mb-1"
+              htmlFor="component-inspector-impact"
+            >
+              {t('canvas.impact')}
+            </label>
             <select
+              id="component-inspector-impact"
               value={selectedNode.impact}
               onChange={(e) =>
                 onUpdateNode(selectedNode.nodeKey, {
@@ -191,10 +197,14 @@ export function ComponentInspector({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1">
+            <label
+              className="block text-xs font-semibold mb-1"
+              htmlFor="component-inspector-redundancyGroup"
+            >
               {t('canvas.redundancyGroup')}
             </label>
             <select
+              id="component-inspector-redundancyGroup"
               value={
                 selectedNode.poolMembershipOverride === false
                   ? 'auto'
@@ -218,15 +228,21 @@ export function ComponentInspector({
               <option value="">{t('canvas.noGroup')}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name} (min {g.minHealthy})
+                  {g.name} ({t('canvas.haMinLabel')} {g.minHealthy})
                 </option>
               ))}
             </select>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold mb-1">{t('canvas.icon')}</label>
-            <div className="grid grid-cols-5 gap-1.5 max-h-40 overflow-y-auto p-1 border border-[var(--border-color)] rounded-lg">
+            <span id="component-icon" className="block text-xs font-semibold mb-1">
+              {t('canvas.icon')}
+            </span>
+            <div
+              role="group"
+              aria-labelledby="component-icon"
+              className="grid grid-cols-5 gap-1.5 max-h-40 overflow-y-auto p-1 border border-[var(--border-color)] rounded-lg"
+            >
               {ICON_CATALOG.map((entry) => (
                 <button
                   key={entry.key}
@@ -237,6 +253,7 @@ export function ComponentInspector({
                       customIconKey: entry.key,
                     })
                   }
+                  aria-pressed={selectedNode.iconKey === entry.key}
                   className={`flex flex-col items-center p-1 rounded hover:bg-[var(--bg-subtle)] ${selectedNode.iconKey === entry.key ? 'ring-2 ring-[var(--accent)]' : ''}`}
                   title={entry.label}
                 >
@@ -323,10 +340,11 @@ export function ComponentInspector({
             {selectedNode.health.hostName ? `(${selectedNode.health.hostName})` : ''}
           </div>
           <input
+            aria-label={t('canvas.searchHost')}
             type="search"
             value={centreonSearch}
             onChange={(e) => onCentreonSearchChange(e.target.value)}
-            placeholder="Search Centreon host..."
+            placeholder={t('canvas.searchHost')}
             className="input-field w-full text-xs"
           />
           <div className="max-h-32 overflow-y-auto space-y-1">
@@ -339,7 +357,7 @@ export function ComponentInspector({
               >
                 <div className="font-medium truncate">{h.hostName}</div>
                 <div className="text-[10px] text-[var(--text-secondary)]">
-                  {h.services.length} services
+                  {t('canvas.serviceCount', { count: h.services.length })}
                 </div>
               </button>
             ))}
@@ -437,9 +455,7 @@ export function ComponentInspector({
           )}
           {bindingHost && !isLbService && (
             <div className="space-y-2 p-2 rounded-lg bg-[var(--bg-subtle)]">
-              <div className="text-[11px] font-semibold">
-                Optional: select specific services (shared host)
-              </div>
+              <div className="text-[11px] font-semibold">{t('canvas.optionalServices')}</div>
               {bindingHost.services.map((s) => (
                 <label key={s.serviceId} className="flex items-center gap-2 text-xs">
                   <input
@@ -472,7 +488,7 @@ export function ComponentInspector({
                 }
                 className="btn-primary w-full text-xs cursor-pointer"
               >
-                Apply Binding
+                {t('canvas.applyBinding')}
               </button>
             </div>
           )}

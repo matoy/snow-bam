@@ -120,7 +120,7 @@ export function TeamCard({
           <AppAssignPicker
             apps={allApps}
             assignedIds={team.appIds}
-            placeholder="+ App"
+            placeholder={t('governance.addAppShort')}
             onSelect={onAssignApp}
           />
         )}
@@ -179,7 +179,7 @@ export function TeamCard({
                   type="button"
                   onClick={() => onRemoveMember(m.userId)}
                   className="hover:text-red-600 cursor-pointer"
-                  aria-label={`Remove ${m.email}`}
+                  aria-label={t('common.removeItem', { name: m.email })}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -201,6 +201,7 @@ export function TeamCard({
             className="flex-1 min-w-[160px]"
           />
           <select
+            aria-label={t('governance.memberRole')}
             value={memberRole}
             onChange={(e) => onMemberRoleChange(e.target.value as TeamRole)}
             className="input-field text-xs"

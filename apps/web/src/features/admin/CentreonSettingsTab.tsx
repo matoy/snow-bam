@@ -1,4 +1,4 @@
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { DiagramMonitoringRulesSchema, type CentreonConfig } from '@snow-bam/shared';
 import { DiagramMonitoringFields } from '../../components/DiagramMonitoringFields';
 import { NoAutofillInput } from './NoAutofillInput';
@@ -40,8 +40,14 @@ export function CentreonSettingsTab({
     <div className="surface-card p-6 space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div>
-          <label className="block text-xs font-medium mb-1">Centreon Base URL</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="centreon-settings-tab-centreonBaseUrl"
+          >
+            {t('connector.centreonBaseUrl')}
+          </label>
           <NoAutofillInput
+            id="centreon-settings-tab-centreonBaseUrl"
             name="cfg_centreon_url"
             className="input-field w-full"
             value={centreon.baseUrl}
@@ -50,21 +56,33 @@ export function CentreonSettingsTab({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">API Version</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="centreon-settings-tab-apiVersion"
+          >
+            {t('connector.apiVersion')}
+          </label>
           <NoAutofillInput
+            id="centreon-settings-tab-apiVersion"
             name="cfg_centreon_api_version"
             className="input-field w-full"
             value={centreon.apiVersion}
             onChange={(e) => onCentreonChange({ ...centreon, apiVersion: e.target.value })}
-            placeholder="latest or v26.10"
+            placeholder={t('connector.apiVersionHint')}
           />
         </div>
         <div className="md:col-span-2 text-xs bg-[var(--bg-subtle)] px-3 py-2 rounded-lg text-[var(--text-secondary)]">
-          <strong>Effective API base:</strong> <code>{effectiveBase}</code>
+          <strong>{t('connector.effectiveApiBase')}</strong> <code>{effectiveBase}</code>
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">API v2 Auth Mode</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="centreon-settings-tab-apiAuthMode"
+          >
+            {t('connector.apiAuthMode')}
+          </label>
           <select
+            id="centreon-settings-tab-apiAuthMode"
             className="input-field w-full"
             value={centreon.authMode}
             onChange={(e) =>
@@ -74,28 +92,40 @@ export function CentreonSettingsTab({
               })
             }
           >
-            <option value="api_token">API Token</option>
-            <option value="credentials">Username / Password (X-AUTH-TOKEN)</option>
+            <option value="api_token">{t('connector.apiToken')}</option>
+            <option value="credentials">{t('connector.sessionToken')}</option>
           </select>
         </div>
         {centreon.authMode === 'api_token' ? (
           <div className="md:col-span-2">
-            <label className="block text-xs font-medium mb-1">API Token (write-only)</label>
+            <label
+              className="block text-xs font-medium mb-1"
+              htmlFor="centreon-settings-tab-apiTokenWriteOnly"
+            >
+              {t('connector.apiTokenWriteOnly')}
+            </label>
             <NoAutofillInput
+              id="centreon-settings-tab-apiTokenWriteOnly"
               name="cfg_centreon_token"
               type="password"
               lockUntilFocus
               className="input-field w-full"
               value={centreonToken}
               onChange={(e) => onCentreonTokenChange(e.target.value)}
-              placeholder={secrets?.apiToken.masked ?? 'Enter API token'}
+              placeholder={secrets?.apiToken.masked ?? t('connector.enterApiToken')}
             />
           </div>
         ) : (
           <>
             <div>
-              <label className="block text-xs font-medium mb-1">Username</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="centreon-settings-tab-username"
+              >
+                {t('connector.username')}
+              </label>
               <NoAutofillInput
+                id="centreon-settings-tab-username"
                 name="cfg_centreon_account"
                 lockUntilFocus
                 className="input-field w-full"
@@ -104,15 +134,21 @@ export function CentreonSettingsTab({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Password (write-only)</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="centreon-settings-tab-passwordWriteOnly"
+              >
+                {t('connector.passwordWriteOnly')}
+              </label>
               <NoAutofillInput
+                id="centreon-settings-tab-passwordWriteOnly"
                 name="cfg_centreon_secret"
                 type="password"
                 lockUntilFocus
                 className="input-field w-full"
                 value={centreonPass}
                 onChange={(e) => onCentreonPassChange(e.target.value)}
-                placeholder={secrets?.password.masked ?? 'Enter password'}
+                placeholder={secrets?.password.masked ?? t('connector.enterPassword')}
               />
             </div>
           </>
@@ -123,14 +159,17 @@ export function CentreonSettingsTab({
             checked={centreon.verifyTls}
             onChange={(e) => onCentreonChange({ ...centreon, verifyTls: e.target.checked })}
           />
-          Verify TLS certificate (recommended — uncheck only if using a self-signed endpoint without
-          a CA cert)
+          {t('connector.verifyTls')}
         </label>
         <div className="md:col-span-2">
-          <label className="block text-xs font-medium mb-1">
-            Custom CA Certificate (PEM, optional)
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="centreon-settings-tab-customCa"
+          >
+            {t('connector.customCa')}
           </label>
           <textarea
+            id="centreon-settings-tab-customCa"
             rows={4}
             spellCheck={false}
             className="input-field w-full font-mono text-[11px]"
@@ -139,8 +178,7 @@ export function CentreonSettingsTab({
             placeholder="-----BEGIN CERTIFICATE-----&#10;...&#10;-----END CERTIFICATE-----"
           />
           <p className="text-[11px] text-[var(--text-secondary)] mt-1">
-            Paste your internal/corporate root or intermediate CA certificate to trust Centreon
-            while keeping TLS verification enabled.
+            {t('connector.centreonCaHint')}
           </p>
         </div>
         <label className="flex items-center gap-2 text-xs md:col-span-2">
@@ -151,23 +189,34 @@ export function CentreonSettingsTab({
               onCentreonChange({ ...centreon, downtimeSuppressesCritical: e.target.checked })
             }
           />
-          Suppress CRITICAL status escalation for components currently in Centreon downtime
+          {t('connector.suppressDowntime')}
         </label>
         <div className="md:col-span-2">
-          <label className="block text-xs font-medium mb-1">Deep Link Template (optional)</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="centreon-settings-tab-deepLinkTemplate"
+          >
+            {t('connector.deepLinkTemplate')}
+          </label>
           <NoAutofillInput
+            id="centreon-settings-tab-deepLinkTemplate"
             name="cfg_centreon_deep_link"
             className="input-field w-full font-mono text-[11px]"
             value={centreon.deepLinkTemplate}
             onChange={(e) => onCentreonChange({ ...centreon, deepLinkTemplate: e.target.value })}
-            placeholder="Leave blank for built-in Centreon 26.10 Resources Status link"
+            placeholder={t('connector.deepLinkPlaceholder')}
           />
           <p className="text-[11px] text-[var(--text-secondary)] mt-1">
-            When blank, Snow-BAM builds a native Centreon 26.10 Resources Status link filtering{' '}
-            <code>h.name:&lt;hostName&gt;</code> and opening the host Services/Alerts drawer
-            (bypassing browser-cached filters). Placeholders: <code>{'{baseUrl}'}</code>,{' '}
-            <code>{'{hostName}'}</code>, <code>{'{hostId}'}</code>, <code>{'{serviceId}'}</code>,{' '}
-            <code>{'{serviceName}'}</code>.
+            <Trans
+              i18nKey="connector.deepLinkHint"
+              components={{ code: <code /> }}
+              values={{
+                filter: 'h.name:<hostName>',
+                placeholders: '{baseUrl}, {hostName}, {hostId}, {serviceId}, {serviceName}',
+              }}
+              shouldUnescape
+              tOptions={{ interpolation: { escapeValue: true } }}
+            />
           </p>
         </div>
         <div className="md:col-span-2 flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--border-color)] text-xs">
@@ -244,7 +293,7 @@ export function CentreonSettingsTab({
                 config: centreon,
                 secrets: { password: centreonPass, apiToken: centreonToken },
               },
-              'Centreon settings saved',
+              t('connector.centreonSaved'),
             ).then(() => {
               onCentreonPassChange('');
               onCentreonTokenChange('');

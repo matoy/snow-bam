@@ -46,7 +46,7 @@ export function ApplicationDetailPage() {
   if (!app) {
     return (
       <div className="p-8 text-center text-sm text-[var(--status-critical)]">
-        Application not found or access denied.
+        {t('appDetail.notFound')}
       </div>
     );
   }
@@ -77,22 +77,22 @@ export function ApplicationDetailPage() {
           <div className="flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
             {app.itDomain && (
               <span>
-                Domain: <strong>{app.itDomain}</strong>
+                {t('appDetail.domain')} <strong>{app.itDomain}</strong>
               </span>
             )}
             {app.businessCriticality && (
               <span>
-                Criticality: <strong>{app.businessCriticality}</strong>
+                {t('appDetail.criticality')} <strong>{app.businessCriticality}</strong>
               </span>
             )}
             {app.ownedBy && (
               <span>
-                Owner: <strong>{app.ownedBy}</strong>
+                {t('appDetail.owner')} <strong>{app.ownedBy}</strong>
               </span>
             )}
             {app.supportGroup && (
               <span>
-                Support: <strong>{app.supportGroup}</strong>
+                {t('appDetail.support')} <strong>{app.supportGroup}</strong>
               </span>
             )}
           </div>
@@ -212,10 +212,10 @@ export function ApplicationDetailPage() {
             <table className="w-full text-sm text-left">
               <thead className="bg-[var(--bg-subtle)] text-xs uppercase text-[var(--text-secondary)]">
                 <tr>
-                  <th className="px-4 py-2.5">Interface</th>
-                  <th className="px-4 py-2.5">Direction</th>
-                  <th className="px-4 py-2.5">Counterpart App</th>
-                  <th className="px-4 py-2.5">Description</th>
+                  <th className="px-4 py-2.5">{t('appDetail.interface')}</th>
+                  <th className="px-4 py-2.5">{t('common.direction')}</th>
+                  <th className="px-4 py-2.5">{t('appDetail.counterpart')}</th>
+                  <th className="px-4 py-2.5">{t('common.description')}</th>
                   <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>

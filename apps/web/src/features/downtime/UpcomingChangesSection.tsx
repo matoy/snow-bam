@@ -102,6 +102,7 @@ export function UpcomingChangesSection({
             aria-hidden="true"
           />
           <input
+            aria-label={t('downtime.searchChangesPlaceholder')}
             type="search"
             value={chgSearch}
             onChange={(e) => onChgSearchChange(e.target.value)}
@@ -220,7 +221,7 @@ export function UpcomingChangesSection({
                 onLookupChg();
               }
             }}
-            placeholder="e.g. CHG0012345"
+            placeholder={t('downtime.chgExample')}
             aria-label={t('downtime.chgNumber')}
             className="input-field flex-1 min-w-[200px] text-xs"
           />

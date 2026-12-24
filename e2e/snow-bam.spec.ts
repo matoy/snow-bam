@@ -12,6 +12,40 @@ async function loginAsAdmin(page: Page) {
   await expect(page.getByRole('heading', { name: /Business Applications/i })).toBeVisible();
 }
 
+async function openProductionDiagram(page: Page) {
+  await page.getByRole('link', { name: 'E-Commerce Storefront', exact: true }).click();
+  await page
+    .locator('.surface-card')
+    .filter({ has: page.getByRole('heading', { name: 'E-Commerce Storefront - Production' }) })
+    .getByRole('link', { name: /Open Architecture Diagram/i })
+    .click();
+  await expect(page.locator('.react-flow__node-componentNode').first()).toBeVisible();
+}
+
+async function saveDiagram(page: Page) {
+  const saved = page.waitForResponse(
+    (response) => response.request().method() === 'PUT' && response.url().endsWith('/diagram'),
+  );
+  await page.getByRole('button', { name: /Save Changes/i }).click();
+  expect((await saved).ok()).toBe(true);
+}
+
+/** Pairs of components drawn on top of each other. */
+async function overlappingComponents(page: Page) {
+  const boxes = await page.locator('.react-flow__node-componentNode').evaluateAll((nodes) =>
+    nodes.map((node) => {
+      const { left, right, top, bottom } = node.getBoundingClientRect();
+      return { name: node.textContent, left, right, top, bottom };
+    }),
+  );
+  return boxes.flatMap((a, index) =>
+    boxes
+      .slice(index + 1)
+      .filter((b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+      .map((b) => `${a.name} / ${b.name}`),
+  );
+}
+
 test.describe('Snow-BAM End-to-End Workflows', () => {
   test('Login, English default, Dark mode toggle, and 4-language switching', async ({ page }) => {
     await loginAsAdmin(page);
@@ -73,13 +107,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     page,
   }) => {
     await loginAsAdmin(page);
-    await page.getByRole('link', { name: 'E-Commerce Storefront', exact: true }).click();
-    // Open Production environment specifically (contains the HA Redundancy Pool)
-    await page
-      .locator('.surface-card')
-      .filter({ has: page.getByRole('heading', { name: 'E-Commerce Storefront - Production' }) })
-      .getByRole('link', { name: /Open Architecture Diagram/i })
-      .click();
+    await openProductionDiagram(page);
 
     // HA pool displays Degraded (WARNING) instead of CRITICAL when 1/2 frontends are down
     await expect(page.getByText(/Web Frontends Pool \(HA\)/i).first()).toBeVisible();
@@ -106,13 +134,103 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     await expect(page.getByText('External Fraud API').first()).toBeVisible();
   });
 
+  test('Automatic layouts never overlap components and can be saved', async ({ page }) => {
+    await loginAsAdmin(page);
+    await openProductionDiagram(page);
+    const layout = page.getByLabel('Auto Layout');
+    const positions = () =>
+      page
+        .locator('.react-flow__node-componentNode')
+        .evaluateAll((nodes) =>
+          nodes.map((node) => `${node.dataset.id} ${node.style.transform}`).sort(),
+        );
+    const seen = new Set<string>();
+    for (const mode of ['dependencies', 'grid', 'roles']) {
+      await layout.selectOption(mode);
+      await expect.poll(async () => seen.has((await positions()).join())).toBe(false);
+      await expect.poll(() => overlappingComponents(page)).toEqual([]);
+      seen.add((await positions()).join());
+    }
+    const arranged = await positions();
+    await saveDiagram(page);
+    await page.reload();
+    await expect.poll(positions).toEqual(arranged);
+  });
+
+  test('Diagram monitoring rules override the global ones and can be inherited again', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await openProductionDiagram(page);
+    const dialog = page.getByRole('dialog');
+    const network = dialog.getByRole('group', { name: 'Network equipment' });
+    const inherit = network.getByLabel('Inherit global setting');
+    const openRules = () => page.getByRole('button', { name: 'Monitoring rules' }).click();
+    const applyAndReload = async () => {
+      await dialog.getByRole('button', { name: 'Apply to diagram' }).click();
+      await saveDiagram(page);
+      await page.reload();
+      await openRules();
+    };
+
+    await openRules();
+    await inherit.uncheck();
+    await network.getByLabel('Path filter (optional)').fill('/Common/');
+    await dialog.getByRole('button', { name: 'Preview matches' }).click();
+    await expect(dialog.getByText(/no LB services to preview/i)).toBeVisible();
+    await applyAndReload();
+    await expect(inherit).not.toBeChecked();
+    await expect(network.getByLabel('Path filter (optional)')).toHaveValue('/Common/');
+
+    await inherit.check();
+    await applyAndReload();
+    await expect(inherit).toBeChecked();
+    await expect(network.getByLabel('Path filter (optional)')).toHaveValue('');
+  });
+
+  test('Manual Centreon binding takes priority until automatic matching is restored', async ({
+    page,
+  }) => {
+    await loginAsAdmin(page);
+    await openProductionDiagram(page);
+    const inspector = page.locator('aside').filter({ hasText: 'Centreon Monitoring Binding' });
+    // Applying a binding reloads the diagram, which closes the inspector
+    const openLoadBalancer = () =>
+      page.locator('.react-flow__node-componentNode', { hasText: 'f5-ecom-lb-01' }).click();
+    const bindingUpdated = () =>
+      page.waitForResponse((response) => response.url().endsWith('/binding') && response.ok());
+
+    await openLoadBalancer();
+    await expect(inspector.getByText('Automatic', { exact: true })).toBeVisible();
+    await inspector.getByLabel(/search/i).fill('erp');
+    const host = inspector.getByRole('button', { name: /erp.*service/i }).first();
+    const hostName = (await host.locator('div').first().textContent())!;
+    await host.click();
+    const bound = bindingUpdated();
+    await inspector.getByRole('button', { name: 'Apply Binding' }).click();
+    await bound;
+
+    await page.reload();
+    await openLoadBalancer();
+    await expect(inspector.getByText('Manual host')).toBeVisible();
+    await expect(inspector.getByText(`(${hostName})`)).toBeVisible();
+    const restored = bindingUpdated();
+    await inspector.getByRole('button', { name: 'Restore automatic matching' }).click();
+    await restored;
+
+    await page.reload();
+    await openLoadBalancer();
+    await expect(inspector.getByText('Automatic', { exact: true })).toBeVisible();
+    await expect(inspector.getByText(/\(f5-ecom-lb-01/)).toBeVisible();
+  });
+
   test('Schedule Downtime via approved CHG and verify history & notification bell', async ({
     page,
   }) => {
     await loginAsAdmin(page);
     await page.getByRole('link', { name: /Schedule Downtime/i }).click();
     await page.getByLabel(/Target Environment/i).selectOption({ index: 1 });
-    await page.getByLabel(/CHG Number/i).fill('CHG0012345');
+    await page.getByLabel('CHG Number', { exact: true }).fill('CHG0012345');
     await page.getByRole('button', { name: /Validate CHG/i }).click();
     await expect(page.getByText(/CHG0012345 — Approved/i)).toBeVisible();
 
@@ -184,7 +302,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     // Trigger App Owner safeguard on /downtime as non-editor
     await page.getByRole('link', { name: /Schedule Downtime/i }).click();
     await page.getByLabel(/Target Environment/i).selectOption({ index: 1 });
-    await page.getByLabel(/CHG Number/i).fill('CHG0012345');
+    await page.getByLabel('CHG Number', { exact: true }).fill('CHG0012345');
     await page.getByRole('button', { name: /Validate CHG/i }).click();
     await expect(page.getByText(/CHG0012345 — Approved/i)).toBeVisible();
     await page.getByRole('button', { name: /Apply Downtime/i }).click();
@@ -225,7 +343,7 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
       .getByRole('button', { name: /^Restore$/i })
       .click();
     await expect(page.getByText(/Database restored successfully/i).first()).toBeVisible();
-    await expect(page.locator('tr', { hasText: /pre_import/i }).first()).toBeVisible();
+    await expect(page.locator('tr', { hasText: /pre-import/i }).first()).toBeVisible();
   });
 
   test('Appearance & Branding: update title, verify reload persistence, and reset defaults', async ({
@@ -251,11 +369,11 @@ test.describe('Snow-BAM End-to-End Workflows', () => {
     await expect(page.locator('header').getByText('Snow-BAM', { exact: true })).toBeVisible();
   });
 
-  test('WCAG 2.1 AA accessibility audit (axe-core) on core views', async ({ page }) => {
+  test('WCAG 2.2 AA accessibility audit (axe-core) on core views', async ({ page }) => {
     const routes = ['/login', '/', '/domains', '/downtime', '/admin'];
     const assertClean = async (label: string) => {
       const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
         .analyze();
       const blocking = results.violations.filter(
         (v) => v.impact === 'critical' || v.impact === 'serious',

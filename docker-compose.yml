@@ -1,13 +1,13 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     restart: unless-stopped
     environment:
       POSTGRES_DB: snowbam
       POSTGRES_USER: snowbam
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-snowbam_change_me}
     volumes:
-      - snowbam_pgdata:/var/lib/postgresql/data
+      - snowbam_pgdata18:/var/lib/postgresql
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U snowbam -d snowbam']
       interval: 10s
@@ -40,6 +40,7 @@ services:
       BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@example.com}
       BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-ChangeMe123!}
       DEFAULT_CONNECTOR_MODE: ${DEFAULT_CONNECTOR_MODE:-mock}
+      TRUST_PROXY: ${TRUST_PROXY:-}
       NODE_ENV: production
       PORT: '8080'
     depends_on:
@@ -52,4 +53,4 @@ services:
       retries: 5
 
 volumes:
-  snowbam_pgdata:
+  snowbam_pgdata18:

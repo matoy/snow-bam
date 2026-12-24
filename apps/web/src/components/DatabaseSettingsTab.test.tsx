@@ -37,8 +37,14 @@ describe('DatabaseSettingsTab', () => {
             exportedAt: '2026-12-23T08:00:00.000Z',
             includeSecrets: false,
             checksumVerified: true,
-            tables: [{ table: 'cmdb_items', currentRows: 10, backupRows: 12, delta: 2 }],
-            warnings: [{ code: 'secrets_excluded', message: 'Secrets not included' }],
+            tables: [
+              { table: 'cmdb_items', currentRows: 10, backupRows: 12, delta: 2 },
+              { table: 'audit_logs', currentRows: 5, backupRows: 4, delta: -1 },
+            ],
+            warnings: [
+              { code: 'cmdb_drop', message: 'server text' },
+              { code: 'future_code', message: 'Unknown warning from the server' },
+            ],
           }),
           { status: 200, headers: { 'content-type': 'application/json' } },
         );
@@ -75,7 +81,12 @@ describe('DatabaseSettingsTab', () => {
       expect(screen.getByText('cmdb_items')).toBeInTheDocument();
     });
     expect(screen.getByText('+2')).toBeInTheDocument();
-    expect(screen.getByText('Secrets not included')).toBeInTheDocument();
+    expect(screen.getByText('CMDB items will drop from 10 to 12.')).toBeInTheDocument();
+    expect(screen.getByText('Unknown warning from the server')).toBeInTheDocument();
+    expect(screen.getByText(/Existing entries are never deleted/)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Delete snapshot Nightly Backup' }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/SHA-256 verified/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Cancel/i }));

@@ -31,7 +31,7 @@ export function OidcSettingsTab({
       className="surface-card p-6 space-y-4"
     >
       <div className="text-xs bg-[var(--bg-subtle)] p-3 rounded-lg">
-        <strong>Redirect URI:</strong> <code>{oidcMeta?.redirectUri}</code>
+        <strong>{t('oidc.redirectUri')}</strong> <code>{oidcMeta?.redirectUri}</code>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <label className="flex items-center gap-2 text-sm md:col-span-2">
@@ -40,11 +40,14 @@ export function OidcSettingsTab({
             checked={oidc.enabled}
             onChange={(e) => onOidcChange({ ...oidc, enabled: e.target.checked })}
           />
-          Enable Microsoft Entra ID OIDC SSO
+          {t('oidc.enable')}
         </label>
         <div>
-          <label className="block text-xs font-medium mb-1">Entra Tenant ID</label>
+          <label className="block text-xs font-medium mb-1" htmlFor="oidc-settings-tab-tenantId">
+            {t('oidc.tenantId')}
+          </label>
           <NoAutofillInput
+            id="oidc-settings-tab-tenantId"
             name="cfg_oidc_tenant"
             lockUntilFocus
             className="input-field w-full"
@@ -53,8 +56,11 @@ export function OidcSettingsTab({
           />
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">Client ID</label>
+          <label className="block text-xs font-medium mb-1" htmlFor="oidc-settings-tab-clientId">
+            {t('connector.clientId')}
+          </label>
           <NoAutofillInput
+            id="oidc-settings-tab-clientId"
             name="cfg_oidc_client"
             lockUntilFocus
             className="input-field w-full"
@@ -63,15 +69,21 @@ export function OidcSettingsTab({
           />
         </div>
         <div className="md:col-span-2">
-          <label className="block text-xs font-medium mb-1">Client Secret (write-only)</label>
+          <label
+            className="block text-xs font-medium mb-1"
+            htmlFor="oidc-settings-tab-clientSecretWriteOnly"
+          >
+            {t('connector.clientSecretWriteOnly')}
+          </label>
           <NoAutofillInput
+            id="oidc-settings-tab-clientSecretWriteOnly"
             name="cfg_oidc_secret"
             type="password"
             lockUntilFocus
             className="input-field w-full"
             value={oidcSecret}
             onChange={(e) => onOidcSecretChange(e.target.value)}
-            placeholder={oidcMeta?.secrets.clientSecret.masked ?? 'Enter client secret'}
+            placeholder={oidcMeta?.secrets.clientSecret.masked ?? t('connector.enterClientSecret')}
           />
         </div>
         <label className="flex items-center gap-2 text-xs md:col-span-2">
@@ -80,8 +92,7 @@ export function OidcSettingsTab({
             checked={oidc.breakGlassLocalEnabled}
             onChange={(e) => onOidcChange({ ...oidc, breakGlassLocalEnabled: e.target.checked })}
           />
-          Keep break-glass local admin enabled (cannot be disabled until an Entra Global Admin
-          exists)
+          {t('oidc.keepLocalAdmin')}
         </label>
       </div>
       <div className="flex gap-2">
@@ -91,7 +102,7 @@ export function OidcSettingsTab({
             void onSaveAndReload(
               '/api/v1/admin/settings/oidc',
               { config: oidc, secrets: { clientSecret: oidcSecret } },
-              'OIDC settings saved',
+              t('oidc.saved'),
             ).then(() => onOidcSecretChange(''))
           }
           className="btn-primary text-sm cursor-pointer"
@@ -103,7 +114,7 @@ export function OidcSettingsTab({
           onClick={() => void onRunTest('/api/v1/admin/test/oidc')}
           className="btn-secondary text-sm cursor-pointer"
         >
-          Test Discovery
+          {t('oidc.testDiscovery')}
         </button>
       </div>
     </form>

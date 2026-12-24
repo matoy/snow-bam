@@ -39,11 +39,11 @@ describe('Crypto & Security helpers', () => {
     expect(() => parseEncryptionKey('short')).toThrow();
   });
 
-  it('hashes and verifies passwords using scrypt timing-safe comparison', () => {
-    const hash = hashPassword('MyStrongPassword!2026');
-    expect(verifyPassword('MyStrongPassword!2026', hash)).toBe(true);
-    expect(verifyPassword('wrong-password', hash)).toBe(false);
-    expect(verifyPassword('anything', 'invalid-hash')).toBe(false);
+  it('hashes and verifies passwords using scrypt timing-safe comparison', async () => {
+    const hash = await hashPassword('MyStrongPassword!2026');
+    expect(await verifyPassword('MyStrongPassword!2026', hash)).toBe(true);
+    expect(await verifyPassword('wrong-password', hash)).toBe(false);
+    expect(await verifyPassword('anything', 'invalid-hash')).toBe(false);
   });
 
   it('generates PKCE S256 verifier/challenge pairs and hashes tokens', () => {

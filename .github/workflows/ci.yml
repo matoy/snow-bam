@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: snowbam
           POSTGRES_USER: snowbam
@@ -65,7 +65,7 @@ jobs:
     needs: [quality]
     services:
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: snowbam
           POSTGRES_USER: snowbam

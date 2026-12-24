@@ -279,7 +279,11 @@ export function CanvasToolbar({
               <Shield size={12} className="text-blue-600 dark:text-blue-400" />
               <span className="font-semibold">{g.name}:</span>
               <span className="text-[var(--text-secondary)]">
-                {g.healthyCount}/{g.totalCriticalMembers} OK (min {g.minHealthy})
+                {t('canvas.poolSummary', {
+                  healthy: g.healthyCount,
+                  total: g.totalCriticalMembers,
+                  min: g.minHealthy,
+                })}
               </span>
               <HealthBadge status={g.status} degraded={g.degraded} compact />
             </div>

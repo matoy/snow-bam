@@ -84,7 +84,7 @@ export function buildHaPoolNodes(
         canEdit: allowDrag,
         onSelect,
         onResizeEnd,
-      } as HaPoolNodeData,
+      } satisfies HaPoolNodeData,
     };
   });
 
@@ -110,7 +110,7 @@ export function buildBaseFlowNodes(
           annotation: a,
           canEdit: data.canEdit,
           onPatch: updateAnnotationLocal,
-        } as AnnotationNodeData,
+        } satisfies AnnotationNodeData,
         zIndex: -2,
       })),
     ...data.nodes.map((n) => ({
@@ -122,7 +122,7 @@ export function buildBaseFlowNodes(
       data: {
         model: n,
         groupName: n.redundancyGroupId ? groupNameById.get(n.redundancyGroupId) : undefined,
-      } as ComponentNodeData,
+      } satisfies ComponentNodeData,
     })),
     ...data.annotations
       .filter((a) => a.kind === 'note')
@@ -137,7 +137,7 @@ export function buildBaseFlowNodes(
           annotation: a,
           canEdit: data.canEdit,
           onPatch: updateAnnotationLocal,
-        } as AnnotationNodeData,
+        } satisfies AnnotationNodeData,
       })),
   ];
 }

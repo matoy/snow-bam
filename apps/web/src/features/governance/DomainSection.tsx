@@ -187,7 +187,7 @@ export function DomainSection({
 
       <div className="space-y-2">
         <h3 className="text-xs font-semibold uppercase text-[var(--text-secondary)]">
-          Domain Members ({domain.members.length})
+          {t('governance.domainMembers')} ({domain.members.length})
         </h3>
         <div className="flex flex-wrap gap-2">
           {domain.members.map((m) => (
@@ -198,14 +198,14 @@ export function DomainSection({
               <span>{m.email}</span>
               <span className="font-semibold text-[var(--accent)]">{m.role}</span>
               {m.status === 'INVITED' && (
-                <span className="text-[10px] text-amber-600">INVITED</span>
+                <span className="text-[10px] text-amber-600">{t('governance.invitedBadge')}</span>
               )}
               {domain.canManage && (
                 <button
                   type="button"
                   onClick={() => onRemoveDomainMember(m.userId)}
                   className="text-[var(--text-secondary)] hover:text-red-600 cursor-pointer"
-                  aria-label={`Remove ${m.email}`}
+                  aria-label={t('common.removeItem', { name: m.email })}
                 >
                   <Trash2 size={12} />
                 </button>
@@ -225,6 +225,7 @@ export function DomainSection({
               className="min-w-[240px]"
             />
             <select
+              aria-label={t('governance.memberRole')}
               value={memberRole}
               onChange={(e) => onMemberRoleChange(e.target.value as DomainRole)}
               className="input-field text-xs"
@@ -252,6 +253,7 @@ export function DomainSection({
           {domain.canManage && (
             <div className="flex gap-2">
               <input
+                aria-label={t('governance.createTeam')}
                 type="text"
                 value={newTeamName}
                 onChange={(e) => onNewTeamNameChange(e.target.value)}

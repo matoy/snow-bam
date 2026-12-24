@@ -84,8 +84,14 @@ export function GovernanceModals({
             }}
           >
             <div>
-              <label className="block text-xs font-medium mb-1">{t('governance.nameLabel')}</label>
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="governance-modals-nameLabel"
+              >
+                {t('governance.nameLabel')}
+              </label>
               <input
+                id="governance-modals-nameLabel"
                 type="text"
                 required
                 minLength={2}
@@ -95,10 +101,14 @@ export function GovernanceModals({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="governance-modals-descriptionLabel"
+              >
                 {t('governance.descriptionLabel')}
               </label>
               <input
+                id="governance-modals-descriptionLabel"
                 type="text"
                 value={editingDomain.description}
                 onChange={(e) =>
@@ -108,10 +118,14 @@ export function GovernanceModals({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">
+              <label
+                className="block text-xs font-medium mb-1"
+                htmlFor="governance-modals-snowFilterLabel"
+              >
                 {t('governance.snowFilterLabel')}
               </label>
               <select
+                id="governance-modals-snowFilterLabel"
                 value={editingDomain.snowItDomainFilter}
                 onChange={(e) =>
                   onEditingDomainChange({
@@ -135,7 +149,7 @@ export function GovernanceModals({
                   )}
                 {availableSnowItDomains.map((opt) => (
                   <option key={opt.value} value={opt.value}>
-                    {opt.value} ({opt.appCount} apps)
+                    {opt.value} ({t('governance.appCount', { count: opt.appCount })})
                   </option>
                 ))}
               </select>
@@ -269,10 +283,14 @@ export function GovernanceModals({
                 }}
               >
                 <div>
-                  <label className="block text-xs font-medium mb-1">
+                  <label
+                    className="block text-xs font-medium mb-1"
+                    htmlFor="governance-modals-nameLabel-2"
+                  >
                     {t('governance.nameLabel')}
                   </label>
                   <input
+                    id="governance-modals-nameLabel-2"
                     type="text"
                     required
                     minLength={2}
@@ -282,10 +300,14 @@ export function GovernanceModals({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1">
+                  <label
+                    className="block text-xs font-medium mb-1"
+                    htmlFor="governance-modals-descriptionLabel-2"
+                  >
                     {t('governance.descriptionLabel')}
                   </label>
                   <input
+                    id="governance-modals-descriptionLabel-2"
                     type="text"
                     value={editingTeam.description}
                     onChange={(e) =>
@@ -296,7 +318,7 @@ export function GovernanceModals({
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-medium">
+                    <span className="block text-xs font-medium">
                       {t('governance.snowManagedByGroupFilter')}
                       {editingTeam.snowManagedByGroupFilters.length > 0 && (
                         <span className="ml-1.5 text-[11px] font-normal text-[var(--text-secondary)]">
@@ -307,7 +329,7 @@ export function GovernanceModals({
                           )
                         </span>
                       )}
-                    </label>
+                    </span>
                     {editingTeam.snowManagedByGroupFilters.length > 0 && (
                       <button
                         type="button"
@@ -342,7 +364,7 @@ export function GovernanceModals({
                             type="button"
                             onClick={() => toggleGroup(grp)}
                             className="hover:text-red-600 cursor-pointer"
-                            aria-label={`Remove ${grp}`}
+                            aria-label={t('common.removeItem', { name: grp })}
                           >
                             <X size={11} />
                           </button>

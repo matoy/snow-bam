@@ -8,7 +8,7 @@ import {
   rollupApplicationHealth,
   worstStatus,
 } from './rollup.js';
-import type { RedundancyGroup, RollupComponentInput } from '../types/health.js';
+import type { HealthStatus, RedundancyGroup, RollupComponentInput } from '../types/health.js';
 
 const POOL_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
@@ -34,6 +34,8 @@ describe('Health roll-up engine', () => {
     expect(normalizeCentreonHostStatus('DOWN')).toBe('CRITICAL');
     expect(normalizeCentreonHostStatus(2)).toBe('UNKNOWN');
     expect(normalizeCentreonHostStatus('UNREACHABLE')).toBe('UNKNOWN');
+    expect(normalizeCentreonHostStatus(4)).toBe('UNKNOWN');
+    expect(normalizeCentreonHostStatus('down')).toBe('CRITICAL');
     expect(normalizeCentreonHostStatus(99)).toBe('UNMONITORED');
 
     expect(normalizeCentreonServiceStatus(0)).toBe('OK');
@@ -41,6 +43,10 @@ describe('Health roll-up engine', () => {
     expect(normalizeCentreonServiceStatus(2)).toBe('CRITICAL');
     expect(normalizeCentreonServiceStatus(3)).toBe('UNKNOWN');
     expect(normalizeCentreonServiceStatus('UNKNOWN')).toBe('UNKNOWN');
+    expect(normalizeCentreonServiceStatus('ok')).toBe('OK');
+    expect(normalizeCentreonServiceStatus('warning')).toBe('WARNING');
+    expect(normalizeCentreonServiceStatus('CRITICAL')).toBe('CRITICAL');
+    expect(normalizeCentreonServiceStatus('PENDING')).toBe('UNKNOWN');
     expect(normalizeCentreonServiceStatus(42)).toBe('UNMONITORED');
   });
 
@@ -213,5 +219,99 @@ describe('Health roll-up engine', () => {
     expect(matchesSupervisionFilters(dtOnly, 'exclude', 'exclude')).toBe(false);
     expect(matchesSupervisionFilters(ackOnly, 'exclude', 'exclude')).toBe(false);
     expect(matchesSupervisionFilters(both, 'exclude', 'exclude')).toBe(false);
+  });
+});
+
+describe('pool quorum', () => {
+  const pool = (statuses: HealthStatus[], minHealthy: number) =>
+    computeRedundancyGroupRollup(
+      { id: POOL_ID, name: 'Pool', minHealthy, color: '#3b82f6' },
+      statuses.map((status, index) => makeComp({ id: String(index), status })),
+    );
+
+  it.each<[HealthStatus[], number, HealthStatus, boolean]>([
+    [['OK', 'OK'], 1, 'OK', false],
+    [['OK', 'WARNING'], 1, 'WARNING', true],
+    [['OK', 'UNKNOWN'], 1, 'WARNING', true],
+    [['WARNING', 'WARNING'], 1, 'WARNING', true],
+    [['UNKNOWN', 'UNKNOWN'], 1, 'UNKNOWN', false],
+    [['WARNING', 'CRITICAL'], 1, 'CRITICAL', false],
+    // Unmonitored members neither help nor harm the pool
+    [['OK', 'UNMONITORED'], 2, 'OK', false],
+    [['UNMONITORED', 'UNMONITORED'], 1, 'UNMONITORED', false],
+    [[], 1, 'UNMONITORED', false],
+  ])('%j with %i required is %s', (statuses, minHealthy, status, degraded) => {
+    expect(pool(statuses, minHealthy)).toMatchObject({ status, degraded });
+  });
+
+  it('counts only the members that affect health', () => {
+    const group = { id: POOL_ID, name: 'Pool', minHealthy: 1, color: '#3b82f6' };
+    const result = computeRedundancyGroupRollup(group, [
+      makeComp({ id: '1' }),
+      makeComp({ id: '2', status: 'WARNING', acknowledged: true }),
+      makeComp({ id: '3', status: 'UNKNOWN', inDowntime: true }),
+      makeComp({ id: '4', status: 'CRITICAL', impact: 'informational' }),
+      makeComp({ id: '5', status: 'CRITICAL', isDataInterface: true }),
+    ]);
+    expect(result).toMatchObject({
+      totalCriticalMembers: 3,
+      healthyCount: 1,
+      degradedCount: 2,
+      downCount: 0,
+      inDowntime: true,
+      acknowledged: true,
+    });
+  });
+
+  it('keeps the worst status reported for a shared host, in any order', () => {
+    const group = { id: POOL_ID, name: 'Pool', minHealthy: 1, color: '#3b82f6' };
+    const down = makeComp({ id: '1', status: 'CRITICAL', sharedHostId: 7 });
+    const up = makeComp({ id: '2', sharedHostId: 7 });
+    for (const members of [
+      [down, up],
+      [up, down],
+    ]) {
+      expect(computeRedundancyGroupRollup(group, members)).toMatchObject({
+        status: 'CRITICAL',
+        healthyCount: 0,
+        downCount: 1,
+      });
+    }
+  });
+});
+
+describe('environment roll-up', () => {
+  it('counts each status, and ignores empty pools and unknown pool references', () => {
+    const statuses: HealthStatus[] = ['OK', 'WARNING', 'CRITICAL', 'UNKNOWN', 'UNMONITORED'];
+    const result = computeHealthRollup(
+      statuses.map((status) => makeComp({ id: status, status, redundancyGroupId: 'gone' })),
+      [{ id: POOL_ID, name: 'Empty', minHealthy: 1, color: '#3b82f6' }],
+    );
+    expect(result).toMatchObject({ status: 'CRITICAL', degraded: false, groups: [] });
+    expect(result.counts).toEqual({
+      total: 5,
+      ok: 1,
+      warning: 1,
+      critical: 1,
+      unknown: 1,
+      unmonitored: 1,
+      inDowntime: 0,
+      acknowledged: 0,
+      informational: 0,
+    });
+  });
+
+  it('reports downtime and acknowledgement of critical components only', () => {
+    const flags = { inDowntime: true, acknowledged: true };
+    const informational = makeComp({ id: 'i', impact: 'informational', ...flags });
+    expect(computeHealthRollup([makeComp({}), informational])).toMatchObject({
+      inDowntime: false,
+      acknowledged: false,
+      counts: { inDowntime: 1, acknowledged: 1 },
+    });
+    expect(computeHealthRollup([makeComp({}), makeComp({ id: 'c', ...flags })])).toMatchObject({
+      inDowntime: true,
+      acknowledged: true,
+    });
   });
 });

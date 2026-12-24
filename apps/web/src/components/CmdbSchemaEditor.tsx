@@ -40,6 +40,7 @@ interface TagListInputProps {
   placeholder?: string;
   mono?: boolean;
   className?: string;
+  label: string;
 }
 
 /**
@@ -52,7 +53,9 @@ function TagListInput({
   placeholder,
   mono = false,
   className = '',
+  label,
 }: TagListInputProps) {
+  const { t } = useTranslation();
   const [draft, setDraft] = useState('');
 
   const commitDraft = (raw: string) => {
@@ -98,7 +101,7 @@ function TagListInput({
             type="button"
             onClick={() => onChange(value.filter((_, i) => i !== idx))}
             className="hover:text-red-600 cursor-pointer shrink-0"
-            aria-label={`Remove ${tag}`}
+            aria-label={t('common.removeItem', { name: tag })}
           >
             <X size={10} />
           </button>
@@ -106,6 +109,7 @@ function TagListInput({
       ))}
       <input
         type="text"
+        aria-label={label}
         value={draft}
         onChange={(e) => {
           const val = e.target.value;
@@ -238,10 +242,14 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
       {/* Relationships, Change Request Tables & Max Traversal Depth */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs items-start">
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-            Relationships Table
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="cmdb-schema-editor-relationshipsTable"
+          >
+            {t('cmdbSchema.relationshipsTable')}
           </label>
           <input
+            id="cmdb-schema-editor-relationshipsTable"
             type="text"
             value={snow.tables.relationships}
             onChange={(e) =>
@@ -251,10 +259,14 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
           />
         </div>
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
-            Change Request Table
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="cmdb-schema-editor-changeTable"
+          >
+            {t('cmdbSchema.changeTable')}
           </label>
           <input
+            id="cmdb-schema-editor-changeTable"
             type="text"
             value={snow.tables.changeRequest}
             onChange={(e) =>
@@ -264,10 +276,14 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
           />
         </div>
         <div>
-          <label className="block text-[11px] text-[var(--text-secondary)] mb-1">
+          <label
+            className="block text-[11px] text-[var(--text-secondary)] mb-1"
+            htmlFor="cmdb-schema-editor-cmdbMaxDepth"
+          >
             {t('admin.cmdbMaxDepth')}
           </label>
           <input
+            id="cmdb-schema-editor-cmdbMaxDepth"
             type="number"
             min={1}
             max={5}
@@ -327,13 +343,13 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
           <table className="w-full text-[11px] text-left">
             <thead className="bg-[var(--bg-subtle)] text-[var(--text-secondary)] uppercase">
               <tr>
-                <th className="px-2 py-1.5">On</th>
-                <th className="px-2 py-1.5">Label</th>
-                <th className="px-2 py-1.5">Class / Table</th>
-                <th className="px-2 py-1.5">Match</th>
-                <th className="px-2 py-1.5">Kind</th>
-                <th className="px-2 py-1.5">Category / Device Type</th>
-                <th className="px-2 py-1.5">Diagram</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.colOn')}</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.label')}</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.classTable')}</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.match')}</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.kind')}</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.categoryDeviceType')}</th>
+                <th className="px-2 py-1.5">{t('cmdbSchema.diagram')}</th>
                 <th className="px-2 py-1.5 text-right" />
               </tr>
             </thead>
@@ -345,12 +361,13 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                       type="checkbox"
                       checked={cls.enabled}
                       onChange={(e) => updateClassRule(cls.id, { enabled: e.target.checked })}
-                      aria-label={`Enable ${cls.label}`}
+                      aria-label={t('cmdbSchema.enableItem', { name: cls.label })}
                     />
                   </td>
                   <td className="px-2 py-1.5">
                     <input
                       type="text"
+                      aria-label={`${t('cmdbSchema.label')} ${cls.label}`}
                       value={cls.label}
                       onChange={(e) => updateClassRule(cls.id, { label: e.target.value })}
                       className="input-field py-1 px-1.5 text-[11px] w-36"
@@ -359,6 +376,7 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                   <td className="px-2 py-1.5">
                     <input
                       type="text"
+                      aria-label={`${t('cmdbSchema.classTable')} ${cls.label}`}
                       value={cls.sysClassName}
                       onChange={(e) => updateClassRule(cls.id, { sysClassName: e.target.value })}
                       className="input-field py-1 px-1.5 text-[11px] font-mono w-40"
@@ -366,6 +384,7 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                   </td>
                   <td className="px-2 py-1.5">
                     <select
+                      aria-label={`${t('cmdbSchema.match')} ${cls.label}`}
                       value={cls.matchMode}
                       onChange={(e) =>
                         updateClassRule(cls.id, {
@@ -374,12 +393,13 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                       }
                       className="input-field py-1 px-1.5 text-[11px]"
                     >
-                      <option value="exact">Exact</option>
-                      <option value="contains">Contains</option>
+                      <option value="exact">{t('cmdbSchema.exact')}</option>
+                      <option value="contains">{t('cmdbSchema.contains')}</option>
                     </select>
                   </td>
                   <td className="px-2 py-1.5">
                     <select
+                      aria-label={`${t('cmdbSchema.kind')} ${cls.label}`}
                       value={cls.kind}
                       onChange={(e) =>
                         updateClassRule(cls.id, { kind: e.target.value as CmdbItemKind })
@@ -395,6 +415,7 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                   </td>
                   <td className="px-2 py-1.5 min-w-[200px]">
                     <TagListInput
+                      label={`${t('cmdbSchema.categoryDeviceType')} ${cls.label}`}
                       value={cls.categoryFilter}
                       onChange={(next) => updateClassRule(cls.id, { categoryFilter: next })}
                       placeholder={t('admin.cmdbTagPlaceholder')}
@@ -405,7 +426,7 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                       type="checkbox"
                       checked={cls.showOnDiagram}
                       onChange={(e) => updateClassRule(cls.id, { showOnDiagram: e.target.checked })}
-                      aria-label={`Show ${cls.label} on diagram`}
+                      aria-label={t('cmdbSchema.showItemOnDiagram', { name: cls.label })}
                     />
                   </td>
                   <td className="px-2 py-1.5 text-right">
@@ -448,15 +469,19 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                     type="checkbox"
                     checked={rel.enabled}
                     onChange={(e) => updateRelationRule(rel.id, { enabled: e.target.checked })}
-                    aria-label={`Enable ${rel.label}`}
+                    aria-label={t('cmdbSchema.enableItem', { name: rel.label })}
                   />
                 </div>
                 <div className="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-end">
                   <div className="lg:col-span-3 min-w-0">
-                    <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                      Label
+                    <label
+                      className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5"
+                      htmlFor={`cmdb-schema-editor-label-${rel.id}`}
+                    >
+                      {t('cmdbSchema.label')}
                     </label>
                     <input
+                      id={`cmdb-schema-editor-label-${rel.id}`}
                       type="text"
                       value={rel.label}
                       onChange={(e) => updateRelationRule(rel.id, { label: e.target.value })}
@@ -464,10 +489,14 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                     />
                   </div>
                   <div className="lg:col-span-3 min-w-0">
-                    <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                      Role
+                    <label
+                      className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5"
+                      htmlFor={`cmdb-schema-editor-role-${rel.id}`}
+                    >
+                      {t('cmdbSchema.role')}
                     </label>
                     <select
+                      id={`cmdb-schema-editor-role-${rel.id}`}
                       value={rel.role}
                       onChange={(e) =>
                         updateRelationRule(rel.id, { role: e.target.value as CmdbRelationRole })
@@ -482,10 +511,14 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                     </select>
                   </div>
                   <div className="lg:col-span-4 min-w-0">
-                    <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                      Relation Type
+                    <label
+                      className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5"
+                      htmlFor={`cmdb-schema-editor-relationType-${rel.id}`}
+                    >
+                      {t('cmdbSchema.relationType')}
                     </label>
                     <input
+                      id={`cmdb-schema-editor-relationType-${rel.id}`}
                       type="text"
                       value={rel.relationType}
                       onChange={(e) => updateRelationRule(rel.id, { relationType: e.target.value })}
@@ -493,10 +526,14 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                     />
                   </div>
                   <div className="lg:col-span-2 min-w-0">
-                    <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                      Direction
+                    <label
+                      className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5"
+                      htmlFor={`cmdb-schema-editor-direction-${rel.id}`}
+                    >
+                      {t('common.direction')}
                     </label>
                     <select
+                      id={`cmdb-schema-editor-direction-${rel.id}`}
                       value={rel.direction}
                       onChange={(e) =>
                         updateRelationRule(rel.id, {
@@ -528,40 +565,47 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
               {/* Row 2: Class filters & edge display */}
               <div className="pl-5 grid grid-cols-1 md:grid-cols-12 gap-2 items-start">
                 <div className="md:col-span-4 min-w-0">
-                  <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                    From Classes
-                  </label>
+                  <span className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
+                    {t('cmdbSchema.fromClasses')}
+                  </span>
                   <TagListInput
+                    label={t('cmdbSchema.fromClasses')}
                     value={rel.fromClasses}
                     onChange={(next) => updateRelationRule(rel.id, { fromClasses: next })}
-                    placeholder="any"
+                    placeholder={t('common.any')}
                     mono
                   />
                 </div>
                 <div className="md:col-span-5 min-w-0">
-                  <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                    To Classes
-                  </label>
+                  <span className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
+                    {t('cmdbSchema.toClasses')}
+                  </span>
                   <TagListInput
+                    label={t('cmdbSchema.toClasses')}
                     value={rel.toClasses}
                     onChange={(next) => updateRelationRule(rel.id, { toClasses: next })}
-                    placeholder="any"
+                    placeholder={t('common.any')}
                     mono
                   />
                 </div>
                 <div className="md:col-span-3 min-w-0">
-                  <label className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5">
-                    Edge
+                  <label
+                    className="block text-[10px] uppercase tracking-wide text-[var(--text-secondary)] mb-0.5"
+                    htmlFor={`cmdb-schema-editor-edge-${rel.id}`}
+                  >
+                    {t('cmdbSchema.edge')}
                   </label>
                   <div className="flex items-center gap-1">
                     <input
+                      id={`cmdb-schema-editor-edge-${rel.id}`}
                       type="text"
                       value={rel.edgeLabel}
                       onChange={(e) => updateRelationRule(rel.id, { edgeLabel: e.target.value })}
-                      placeholder="label"
+                      placeholder={t('cmdbSchema.edgeLabel')}
                       className="input-field py-1 px-1.5 text-[11px] min-w-0 flex-1"
                     />
                     <select
+                      aria-label={t('canvas.edgeStyle')}
                       value={rel.edgeStyle}
                       onChange={(e) =>
                         updateRelationRule(rel.id, {
@@ -570,8 +614,8 @@ export function CmdbSchemaEditor({ snow, onChange }: Props) {
                       }
                       className="input-field py-1 px-1.5 text-[11px] shrink-0"
                     >
-                      <option value="solid">Solid</option>
-                      <option value="dashed">Dashed</option>
+                      <option value="solid">{t('common.solid')}</option>
+                      <option value="dashed">{t('common.dashed')}</option>
                     </select>
                   </div>
                 </div>

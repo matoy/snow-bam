@@ -305,7 +305,7 @@ describe.skipIf(!hasDatabase)('API & PostgreSQL Integration Tests', () => {
         status: 'ACTIVE',
         globalRole: 'GLOBAL_READER',
         isLocalAccount: true,
-        passwordHash: hashPassword(readerPassword),
+        passwordHash: await hashPassword(readerPassword),
       })
       .onConflictDoNothing();
 

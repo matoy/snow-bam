@@ -45,8 +45,21 @@ let healthSummaryCache: {
   byEnvId: Map<string, EnvironmentHealthSummary>;
 } | null = null;
 
-export function invalidateHealthSummaryCache(): void {
+let cacheVersion = 0;
+let publishInvalidation: (() => void) | null = null;
+
+export function setHealthCacheInvalidationPublisher(publisher: (() => void) | null): void {
+  publishInvalidation = publisher;
+}
+
+export function clearLocalHealthSummaryCache(): void {
   healthSummaryCache = null;
+  cacheVersion += 1;
+}
+
+export function invalidateHealthSummaryCache(): void {
+  clearLocalHealthSummaryCache();
+  publishInvalidation?.();
 }
 
 export async function computeEnvironmentsHealthBatch(
@@ -68,6 +81,7 @@ export async function computeEnvironmentsHealthBatch(
     return result;
   }
 
+  const versionAtStart = cacheVersion;
   const db = getDb();
   const [snowCfg, centreonCfg] = await Promise.all([getServiceNowConfig(), getCentreonConfig()]);
   const schema = resolveEffectiveCmdbSchema(snowCfg);
@@ -273,9 +287,12 @@ export async function computeEnvironmentsHealthBatch(
     nextCacheMap.set(env.id, summary);
   }
 
-  healthSummaryCache = {
-    expiresAt: Date.now() + HEALTH_BATCH_CACHE_TTL_MS,
-    byEnvId: nextCacheMap,
-  };
+  // Skip caching when data changed while this batch was being computed
+  if (versionAtStart === cacheVersion) {
+    healthSummaryCache = {
+      expiresAt: Date.now() + HEALTH_BATCH_CACHE_TTL_MS,
+      byEnvId: nextCacheMap,
+    };
+  }
   return result;
 }

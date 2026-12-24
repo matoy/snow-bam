@@ -19,6 +19,8 @@ export function getPool(): pg.Pool {
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 10_000,
     });
+    // Without a listener, a dropped idle connection (e.g. database restart) would crash the process
+    pool.on('error', (err) => console.warn('Idle PostgreSQL connection lost:', err.message));
   }
   return pool;
 }
