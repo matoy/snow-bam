@@ -101,8 +101,55 @@
     "openDiagram": "Ouvrir le schéma d'architecture",
     "scheduleDowntime": "Planifier un Downtime"
   },
+  "monitoring": {
+    "title": "Règles de supervision",
+    "network": "Équipement réseau",
+    "networkHint": "Rattache au service LB les checks dont le dernier segment correspond exactement à son nom.",
+    "cloud": "Ressource cloud",
+    "cloudHint": "Recherche l’hôte Centreon dont le nom correspond à la partie avant le séparateur (équipement/règle).",
+    "inherit": "Hériter du réglage global",
+    "enabled": "Activer la règle",
+    "ownerClass": "Classe CMDB du CI référencé par load_balancer",
+    "separator": "Séparateur",
+    "checkPrefix": "Préfixe des checks Centreon",
+    "pathPrefix": "Filtre de chemin (facultatif)",
+    "poolMembers": "Membres des pools HA",
+    "allowMembers": "Inclure automatiquement les services LB enfants directs du pool",
+    "autoPool": "Automatique (CMDB)",
+    "invalid": "Vérifiez la classe CMDB, le séparateur et le préfixe des checks.",
+    "preview": "Prévisualiser",
+    "apply": "Appliquer au diagramme",
+    "noRows": "Aucun service LB à prévisualiser sur ce diagramme.",
+    "stageHint": "Cliquez sur Enregistrer dans le diagramme pour conserver et appliquer les règles.",
+    "sharedHost": "Hôte partagé : {{host}}. Cette liaison ne supervise pas la règle individuellement.",
+    "manualHint": "Sélectionnez jusqu’à 100 checks sur un ou plusieurs hôtes pour remplacer la liaison automatique.",
+    "removeCheck": "Retirer {{check}} sur {{host}}",
+    "applyChecks": "Enregistrer les checks sélectionnés",
+    "restoreAuto": "Rétablir la liaison automatique",
+    "useHost": "Utiliser l’hôte {{host}} et ses services",
+    "disable": "Désactiver la supervision",
+    "mode": {
+      "auto": "Automatique",
+      "host": "Hôte manuel",
+      "services": "Checks manuels",
+      "none": "Désactivée"
+    },
+    "issue": {
+      "missing_reference": "Classe de l’équipement introuvable. Vérifiez load_balancer dans ServiceNow et relancez la synchronisation CMDB.",
+      "unsupported_class": "Aucune règle ne couvre la classe de l’équipement référencé.",
+      "disabled": "La liaison automatique est désactivée.",
+      "invalid_name": "Le nom ne suit pas le format équipement/règle attendu.",
+      "no_match": "Aucune cible Centreon correspondante.",
+      "ambiguous": "Plusieurs correspondances possibles. Affinez la règle ou choisissez la cible manuellement."
+    }
+  },
   "canvas": {
-    "autoLayout": "Mise en page auto",
+    "autoLayout": "Disposition automatique",
+    "layoutModes": {
+      "dependencies": "Hiérarchie par dépendances",
+      "grid": "Grille compacte",
+      "roles": "Couloirs par rôle"
+    },
     "refreshCentreon": "Rafraîchir Centreon Live",
     "addThirdParty": "Ajouter CI CMDB",
     "addExternal": "Ajouter Externe",

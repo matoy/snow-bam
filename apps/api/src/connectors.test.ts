@@ -1,10 +1,11 @@
 import zlib from 'node:zlib';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { MockSnowConnector } from './connectors/servicenow/mock.js';
 import { MockCentreonConnector, resetMockCentreonState } from './connectors/centreon/mock.js';
 import {
   CatalogFiltersSchema,
   DbSnapshotConfigSchema,
+  DEFAULT_DIAGRAM_MONITORING_RULES,
   DowntimeExecuteRequestSchema,
   LEGACY_CENTREON_DEEP_LINK_TEMPLATE,
   ServiceNowConfigSchema,
@@ -38,6 +39,7 @@ import {
   runWithConcurrency,
 } from './connectors/servicenow/live.js';
 import { resolveEnvUsedFor } from './routes/domains.routes.js';
+import { SnowHttpClient } from './connectors/servicenow/client.js';
 import { autoMatchHostIndexed, buildCentreonCacheIndex } from './services/diagram.service.js';
 import { validateLogoDataUrl } from './services/settings.service.js';
 import { parseDatabaseBackupInput } from './services/backup.service.js';
@@ -245,6 +247,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
 
   it('continues Centreon pagination when meta.is_approximate is true until a partial page arrives', async () => {
     const config: CentreonConfig = {
+      diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
       authMode: 'api_token',
@@ -319,6 +322,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
 
   it('uses Centreon 26.10 $or search in fetchHostsByIds and drops colliding service IDs', async () => {
     const config: CentreonConfig = {
+      diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
       authMode: 'api_token',
@@ -434,6 +438,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
 
   it('fetches Centreon pages in parallel waves with is_approximate=true and stops at partial page', async () => {
     const config: CentreonConfig = {
+      diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
       authMode: 'api_token',
@@ -593,6 +598,7 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
 
   it('respects configurable syncConcurrency in LiveCentreonConnector', async () => {
     const config: CentreonConfig = {
+      diagramMonitoring: DEFAULT_DIAGRAM_MONITORING_RULES,
       baseUrl: 'https://centreon.example.com',
       apiVersion: 'latest',
       authMode: 'api_token',
@@ -1180,6 +1186,57 @@ describe('Mock connectors (ServiceNow CMDB & Centreon 26.10)', () => {
       value: 'Production',
     });
     expect(enriched[1]?.environmentName).toBeNull();
+  });
+
+  it('reads the class of the CI referenced by load_balancer without adding the owner to the graph', async () => {
+    const netOwner = 'a'.repeat(32);
+    const cloudOwner = 'b'.repeat(32);
+    const http = vi
+      .spyOn(SnowHttpClient.prototype, 'tableGet')
+      .mockImplementation(async (table, params) => {
+        if (table === 'cmdb_ci_lb_service') {
+          return [
+            {
+              sys_id: 'net-rule',
+              load_balancer: { value: netOwner },
+              'load_balancer.sys_class_name': { value: 'cmdb_ci_netgear' },
+            },
+            { sys_id: 'cloud-rule', load_balancer: { value: cloudOwner } },
+          ];
+        }
+        if (params.sysparm_fields === 'sys_id,sys_class_name') {
+          expect(params.sysparm_query).toBe(`sys_idIN${cloudOwner}`);
+          return [{ sys_id: cloudOwner, sys_class_name: { value: 'cmdb_ci_cmp_resource' } }];
+        }
+        return [
+          { sys_id: 'net-rule', sys_class_name: 'cmdb_ci_lb_service', name: 'example-vs' },
+          { sys_id: 'cloud-rule', sys_class_name: 'cmdb_ci_lb_service', name: 'device/rule' },
+        ];
+      });
+    try {
+      const snow = new LiveSnowConnector(
+        ServiceNowConfigSchema.parse({ instanceUrl: 'https://snow.example.com' }),
+        { password: null, clientSecret: null },
+      );
+      expect(await snow.searchCIs('rule')).toMatchObject([
+        {
+          sysId: 'net-rule',
+          attributes: {
+            load_balancer: netOwner,
+            'load_balancer.sys_class_name': 'cmdb_ci_netgear',
+          },
+        },
+        {
+          sysId: 'cloud-rule',
+          attributes: {
+            load_balancer: cloudOwner,
+            'load_balancer.sys_class_name': 'cmdb_ci_cmp_resource',
+          },
+        },
+      ]);
+    } finally {
+      http.mockRestore();
+    }
   });
 
   it('fetches and maps it_application_owner in LiveSnowConnector.listBusinessApps and parses CatalogFiltersSchema', async () => {

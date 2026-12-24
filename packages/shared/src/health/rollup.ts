@@ -94,7 +94,21 @@ export function computeRedundancyGroupRollup(
   options: RollupOptions = {},
 ): RedundancyGroupRollup {
   const criticalMembers = members.filter((m) => m.impact === 'critical' && !m.isDataInterface);
-  const effectiveStatuses = criticalMembers.map((m) => effectiveMemberStatus(m, options));
+  const sharedStatuses = new Map<number, HealthStatus>();
+  const effectiveStatuses: HealthStatus[] = [];
+  for (const member of criticalMembers) {
+    const status = effectiveMemberStatus(member, options);
+    if (member.sharedHostId === undefined) effectiveStatuses.push(status);
+    else {
+      const previous = sharedStatuses.get(member.sharedHostId);
+      sharedStatuses.set(
+        member.sharedHostId,
+        previous === undefined ? status : worstStatus([previous, status]),
+      );
+    }
+  }
+  effectiveStatuses.push(...sharedStatuses.values());
+  const collapsedSharedMembers = effectiveStatuses.length < criticalMembers.length;
   const monitoredMembers = effectiveStatuses.filter((s) => s !== 'UNMONITORED');
 
   const healthyCount = effectiveStatuses.filter((s) => s === 'OK').length;
@@ -108,6 +122,13 @@ export function computeRedundancyGroupRollup(
 
   if (monitoredMembers.length === 0) {
     status = 'UNMONITORED';
+  } else if (
+    collapsedSharedMembers &&
+    healthyCount === monitoredMembers.length &&
+    healthyCount < group.minHealthy
+  ) {
+    status = 'WARNING';
+    degraded = true;
   } else if (healthyCount === monitoredMembers.length && downCount === 0 && degradedCount === 0) {
     status = 'OK';
   } else if (healthyCount >= group.minHealthy) {

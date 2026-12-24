@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExternalLink, Trash2, X } from 'lucide-react';
 import {
   ICON_CATALOG,
+  LB_SERVICE_CLASS,
   extractDeviceType,
+  type CentreonBinding,
+  type CentreonCheckTarget,
   type DiagramNode,
   type RedundancyGroup,
 } from '@snow-bam/shared';
@@ -23,14 +27,7 @@ interface ComponentInspectorProps {
   onSelectBindingHost: (host: CentreonHostSearchResult) => void;
   bindingServiceIds: number[];
   onBindingServiceIdsChange: (ids: number[]) => void;
-  onApplyBinding: (payload: {
-    nodeKey: string;
-    mode: 'auto' | 'host' | 'services' | 'none';
-    hostId: number | null;
-    hostName: string | null;
-    serviceIds: number[];
-    serviceNames: string[];
-  }) => void;
+  onApplyBinding: (payload: CentreonBinding & { nodeKey: string }) => void;
   onRemoveNode: (nodeKey: string) => void;
 }
 
@@ -51,6 +48,33 @@ export function ComponentInspector({
   onRemoveNode,
 }: ComponentInspectorProps) {
   const { t } = useTranslation();
+  const isLbService = selectedNode.sysClassName === LB_SERVICE_CLASS;
+  const { lbMatch } = selectedNode.health;
+  const automaticPool = groups.find((group) => group.id === selectedNode.autoRedundancyGroupId);
+  const [checkTargets, setCheckTargets] = useState<CentreonCheckTarget[]>(() =>
+    selectedNode.binding.checkTargets?.length
+      ? selectedNode.binding.checkTargets
+      : isLbService &&
+          (selectedNode.health.matchedBy === 'auto_lb_services' ||
+            selectedNode.binding.mode === 'services')
+        ? selectedNode.health.services.map(({ hostId, hostName, serviceId, name }) => ({
+            hostId,
+            hostName,
+            serviceId,
+            name,
+          }))
+        : [],
+  );
+  const saveChecks = (mode: 'auto' | 'services' | 'none') =>
+    onApplyBinding({
+      nodeKey: selectedNode.nodeKey,
+      mode,
+      hostId: null,
+      hostName: null,
+      serviceIds: [],
+      serviceNames: [],
+      checkTargets: mode === 'services' ? checkTargets : [],
+    });
 
   return (
     <aside className="w-96 max-w-full border-l border-[var(--border-color)] bg-[var(--bg-surface)] h-[calc(100vh-8.5rem)] overflow-y-auto p-4 space-y-5 shadow-xl">
@@ -77,6 +101,7 @@ export function ComponentInspector({
       <div className="flex flex-wrap items-center gap-2">
         <HealthBadge
           status={selectedNode.health.status}
+          degraded={selectedNode.health.degraded}
           inDowntime={selectedNode.health.inDowntime}
           acknowledged={selectedNode.health.acknowledged}
         />
@@ -170,14 +195,26 @@ export function ComponentInspector({
               {t('canvas.redundancyGroup')}
             </label>
             <select
-              value={selectedNode.redundancyGroupId ?? ''}
-              onChange={(e) =>
-                onUpdateNode(selectedNode.nodeKey, {
-                  redundancyGroupId: e.target.value || null,
-                })
+              value={
+                selectedNode.poolMembershipOverride === false
+                  ? 'auto'
+                  : (selectedNode.redundancyGroupId ?? '')
               }
+              onChange={(e) => {
+                const inherit = e.target.value === 'auto';
+                onUpdateNode(selectedNode.nodeKey, {
+                  redundancyGroupId: inherit
+                    ? (selectedNode.autoRedundancyGroupId ?? null)
+                    : e.target.value || null,
+                  poolMembershipOverride: !inherit,
+                });
+              }}
               className="input-field w-full text-xs"
             >
+              <option value="auto">
+                {t('monitoring.autoPool')}
+                {automaticPool ? `: ${automaticPool.name}` : ''}
+              </option>
               <option value="">{t('canvas.noGroup')}</option>
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -213,17 +250,54 @@ export function ComponentInspector({
 
       <div className="border-t border-[var(--border-color)] pt-3 space-y-2">
         <h3 className="text-xs font-semibold">{t('canvas.services')}</h3>
+        {lbMatch && (
+          <div className="space-y-1 text-xs">
+            {lbMatch.profile && (
+              <p>
+                {t(`monitoring.${lbMatch.profile}`)}{' '}
+                {lbMatch.ownerClass && <code>({lbMatch.ownerClass})</code>}
+              </p>
+            )}
+            {selectedNode.health.matchedBy === 'auto_shared_host' && (
+              <p>{t('monitoring.sharedHost', { host: selectedNode.health.hostName })}</p>
+            )}
+            {lbMatch.issue && <p role="status">{t(`monitoring.issue.${lbMatch.issue}`)}</p>}
+          </div>
+        )}
+        {Boolean(selectedNode.health.ambiguousServicePaths?.length) && (
+          <div className="text-xs text-[var(--status-warning)]">
+            <ul className="list-disc pl-4 break-all">
+              {selectedNode.health.ambiguousServicePaths?.map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {selectedNode.health.services.length === 0 ? (
           <p className="text-xs text-[var(--text-secondary)]">{t('canvas.noServices')}</p>
         ) : (
           <ul className="space-y-1.5">
             {selectedNode.health.services.map((s) => (
               <li
-                key={s.serviceId}
+                key={`${s.hostId}:${s.serviceId}`}
                 className="text-xs p-2 rounded-lg border border-[var(--border-color)] space-y-1"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium truncate">{s.name}</span>
+                  {isLbService && s.deepLink ? (
+                    <a
+                      href={s.deepLink}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium truncate hover:underline"
+                      title={s.name}
+                    >
+                      {s.name}
+                    </a>
+                  ) : (
+                    <span className="font-medium truncate" title={s.name}>
+                      {s.name}
+                    </span>
+                  )}
                   <HealthBadge
                     status={s.status}
                     inDowntime={s.inDowntime}
@@ -231,6 +305,9 @@ export function ComponentInspector({
                     compact
                   />
                 </div>
+                {isLbService && (
+                  <div className="text-[11px] text-[var(--text-secondary)]">{s.hostName}</div>
+                )}
                 <div className="text-[11px] text-[var(--text-secondary)]">{s.output}</div>
               </li>
             ))}
@@ -242,7 +319,7 @@ export function ComponentInspector({
         <div className="border-t border-[var(--border-color)] pt-3 space-y-2">
           <h3 className="text-xs font-semibold">{t('canvas.centreonBinding')}</h3>
           <div className="text-[11px] text-[var(--text-secondary)]">
-            Current: <strong>{selectedNode.binding.mode}</strong>{' '}
+            <strong>{t(`monitoring.mode.${selectedNode.binding.mode}`)}</strong>{' '}
             {selectedNode.health.hostName ? `(${selectedNode.health.hostName})` : ''}
           </div>
           <input
@@ -267,7 +344,98 @@ export function ComponentInspector({
               </button>
             ))}
           </div>
-          {bindingHost && (
+          {bindingHost && isLbService && (
+            <>
+              <button
+                type="button"
+                className="btn-secondary w-full text-xs"
+                onClick={() =>
+                  onApplyBinding({
+                    nodeKey: selectedNode.nodeKey,
+                    mode: 'host',
+                    hostId: bindingHost.hostId,
+                    hostName: bindingHost.hostName,
+                    serviceIds: [],
+                    serviceNames: [],
+                  })
+                }
+              >
+                {t('monitoring.useHost', { host: bindingHost.hostName })}
+              </button>
+              <div className="max-h-40 overflow-y-auto space-y-1">
+                {bindingHost.services.map((service) => {
+                  const { hostId, hostName } = bindingHost;
+                  const matches = (target: CentreonCheckTarget) =>
+                    target.hostId === hostId && target.serviceId === service.serviceId;
+                  return (
+                    <label key={service.serviceId} className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={checkTargets.some(matches)}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setCheckTargets((prev) =>
+                            checked
+                              ? [
+                                  ...prev.filter((target) => !matches(target)),
+                                  {
+                                    hostId,
+                                    hostName,
+                                    serviceId: service.serviceId,
+                                    name: service.name,
+                                  },
+                                ]
+                              : prev.filter((target) => !matches(target)),
+                          );
+                        }}
+                      />
+                      <span className="break-all">{service.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {isLbService && (
+            <>
+              <p className="text-xs">{t('monitoring.manualHint')}</p>
+              <ul className="space-y-1 text-xs">
+                {checkTargets.map((check) => (
+                  <li key={`${check.hostId}:${check.serviceId}`}>
+                    <button
+                      type="button"
+                      className="btn-secondary text-left break-all"
+                      aria-label={t('monitoring.removeCheck', {
+                        host: check.hostName,
+                        check: check.name,
+                      })}
+                      onClick={() =>
+                        setCheckTargets((prev) =>
+                          prev.filter(
+                            (target) =>
+                              target.hostId !== check.hostId ||
+                              target.serviceId !== check.serviceId,
+                          ),
+                        )
+                      }
+                    >
+                      {check.hostName}: {check.name}{' '}
+                      <X size={12} className="inline" aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="btn-primary w-full text-xs"
+                disabled={checkTargets.length === 0 || checkTargets.length > 100}
+                onClick={() => saveChecks('services')}
+              >
+                {t('monitoring.applyChecks')}
+              </button>
+            </>
+          )}
+          {bindingHost && !isLbService && (
             <div className="space-y-2 p-2 rounded-lg bg-[var(--bg-subtle)]">
               <div className="text-[11px] font-semibold">
                 Optional: select specific services (shared host)
@@ -307,6 +475,24 @@ export function ComponentInspector({
                 Apply Binding
               </button>
             </div>
+          )}
+          {selectedNode.binding.mode !== 'auto' && (
+            <button
+              type="button"
+              className="btn-secondary w-full text-xs"
+              onClick={() => saveChecks('auto')}
+            >
+              {t('monitoring.restoreAuto')}
+            </button>
+          )}
+          {selectedNode.binding.mode !== 'none' && (
+            <button
+              type="button"
+              className="btn-secondary w-full text-xs"
+              onClick={() => saveChecks('none')}
+            >
+              {t('monitoring.disable')}
+            </button>
           )}
           {selectedNode.source !== 'cmdb' && (
             <button

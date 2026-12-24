@@ -1,10 +1,13 @@
 import { inArray } from 'drizzle-orm';
 import {
+  DiagramMonitoringOverridesSchema,
   computeHealthRollup,
   resolveEffectiveCmdbSchema,
   type CentreonBinding,
+  type CentreonCheckTarget,
   type HealthStatus,
   type RedundancyGroup,
+  type RollupComponentInput,
 } from '@snow-bam/shared';
 import { getDb } from '../../db/client.js';
 import {
@@ -14,6 +17,7 @@ import {
   componentCentreonBindings,
   diagramNodes,
   diagramRedundancyGroups,
+  environmentDiagrams,
 } from '../../db/schema.js';
 import { getCentreonConfig, getServiceNowConfig } from '../settings.service.js';
 import { autoMatchHostIndexed, buildCentreonCacheIndex, buildComponentHealth } from './matching.js';
@@ -22,6 +26,7 @@ import {
   deriveCmdbHaPools,
   isCmdbItemVisibleOnDiagram,
   pushToMapArray,
+  resolvePoolMembership,
   traverseEnvironmentCmdbGraph,
 } from './scope.js';
 
@@ -80,7 +85,7 @@ export async function computeEnvironmentsHealthBatch(
     ),
   );
 
-  const [cacheRows, allRelRows, savedNodeRows, groupRows, bindingRows, allCmdbItems] =
+  const [cacheRows, allRelRows, savedNodeRows, groupRows, bindingRows, allCmdbItems, diagramRows] =
     await Promise.all([
       db.select().from(centreonStatusCache),
       relTypes.length > 0
@@ -96,10 +101,23 @@ export async function computeEnvironmentsHealthBatch(
         .from(componentCentreonBindings)
         .where(inArray(componentCentreonBindings.environmentItemId, envIds)),
       db.select().from(cmdbItems),
+      db
+        .select({
+          id: environmentDiagrams.environmentItemId,
+          overrides: environmentDiagrams.monitoringOverrides,
+        })
+        .from(environmentDiagrams)
+        .where(inArray(environmentDiagrams.environmentItemId, envIds)),
     ]);
 
   const cacheIndex = buildCentreonCacheIndex(cacheRows, centreonCfg.autoMatch);
   const adjacency = buildRelationAdjacency(allRelRows);
+  const rulesByEnv = new Map(
+    diagramRows.map(({ id, overrides }) => [
+      id,
+      { ...centreonCfg.diagramMonitoring, ...DiagramMonitoringOverridesSchema.parse(overrides) },
+    ]),
+  );
   const cmdbBySysId = new Map<string, typeof cmdbItems.$inferSelect>();
   const cmdbById = new Map<string, typeof cmdbItems.$inferSelect>();
   for (const item of allCmdbItems) {
@@ -151,6 +169,7 @@ export async function computeEnvironmentsHealthBatch(
   );
 
   for (const env of envItems) {
+    const monitoringRules = rulesByEnv.get(env.id) ?? centreonCfg.diagramMonitoring;
     const envSavedNodes = savedNodesByEnv.get(env.id) ?? [];
     const savedByKey = new Map(envSavedNodes.map((n) => [n.nodeKey, n]));
     const envBindings = bindingsByEnv.get(env.id);
@@ -161,20 +180,12 @@ export async function computeEnvironmentsHealthBatch(
       cmdbBySysId,
       groupsByEnv.get(env.id) ?? [],
       schema,
+      monitoringRules.allowLbPoolMembers,
     );
 
     const usedKeys = new Set<string>();
     let monitoredComponentCount = 0;
-    const rollupNodes: Array<{
-      id: string;
-      label: string;
-      status: HealthStatus;
-      impact: 'critical' | 'informational';
-      inDowntime: boolean;
-      acknowledged: boolean;
-      redundancyGroupId: string | null;
-      isDataInterface: boolean;
-    }> = [];
+    const rollupNodes: RollupComponentInput[] = [];
 
     const pushSummaryNode = (nodeKey: string, cmdbItem: typeof cmdbItems.$inferSelect | null) => {
       if (usedKeys.has(nodeKey)) return;
@@ -188,6 +199,7 @@ export async function computeEnvironmentsHealthBatch(
             hostName: bindingRow.hostName,
             serviceIds: (bindingRow.serviceIds as number[]) ?? [],
             serviceNames: (bindingRow.serviceNames as string[]) ?? [],
+            checkTargets: bindingRow.checkTargets as CentreonCheckTarget[],
           }
         : defaultBinding;
 
@@ -196,13 +208,16 @@ export async function computeEnvironmentsHealthBatch(
           name: cmdbItem?.name ?? saved?.label ?? nodeKey,
           fqdn: cmdbItem?.fqdn ?? null,
           ipAddress: cmdbItem?.ipAddress ?? null,
+          sysClassName: cmdbItem?.sysClassName,
+          attributes: cmdbItem?.attributes as Record<string, unknown> | null | undefined,
         },
         binding,
         cacheIndex,
         centreonCfg,
         false,
+        monitoringRules,
       );
-      if (health.hostId !== null) monitoredComponentCount += 1;
+      if (health.hostId !== null || health.services.length > 0) monitoredComponentCount += 1;
 
       rollupNodes.push({
         id: nodeKey,
@@ -211,11 +226,14 @@ export async function computeEnvironmentsHealthBatch(
         impact: (saved?.impact as 'critical' | 'informational') ?? 'critical',
         inDowntime: health.inDowntime,
         acknowledged: health.acknowledged,
-        redundancyGroupId:
-          saved !== undefined
-            ? (saved.redundancyGroupId ?? null)
-            : (derivedPools.autoGroupIdByMemberSysId.get(nodeKey) ?? null),
+        redundancyGroupId: resolvePoolMembership(
+          saved,
+          cmdbItem?.sysClassName,
+          derivedPools.autoGroupIdByMemberSysId.get(nodeKey),
+        ).redundancyGroupId,
         isDataInterface: cmdbItem?.kind === 'data_interface',
+        sharedHostId:
+          health.matchedBy === 'auto_shared_host' ? (health.hostId ?? undefined) : undefined,
       });
     };
 

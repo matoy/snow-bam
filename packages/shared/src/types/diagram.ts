@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { IconKeySchema } from '../icons/catalog.js';
-import { ComponentHealthSchema, ComponentImpactSchema, RedundancyGroupSchema } from './health.js';
+import {
+  ComponentHealthSchema,
+  ComponentImpactSchema,
+  RedundancyGroupSchema,
+  type ComponentHealth,
+} from './health.js';
 import { CmdbItemKindSchema } from './cmdb.js';
+import { DiagramMonitoringOverridesSchema, DiagramMonitoringRulesSchema } from './settings.js';
 
 export const DiagramNodeSourceSchema = z.enum(['cmdb', 'cmdb_third_party', 'external']);
 export type DiagramNodeSource = z.infer<typeof DiagramNodeSourceSchema>;
@@ -9,14 +15,33 @@ export type DiagramNodeSource = z.infer<typeof DiagramNodeSourceSchema>;
 export const CentreonBindingModeSchema = z.enum(['auto', 'host', 'services', 'none']);
 export type CentreonBindingMode = z.infer<typeof CentreonBindingModeSchema>;
 
+export const CentreonCheckTargetSchema = z.object({
+  hostId: z.number().int().positive(),
+  serviceId: z.number().int().positive(),
+  hostName: z.string().min(1),
+  name: z.string().min(1),
+});
+export type CentreonCheckTarget = z.infer<typeof CentreonCheckTargetSchema>;
+
 export const CentreonBindingSchema = z.object({
   mode: CentreonBindingModeSchema,
   hostId: z.number().int().nullable(),
   hostName: z.string().nullable(),
   serviceIds: z.array(z.number().int()).default([]),
   serviceNames: z.array(z.string()).default([]),
+  checkTargets: z.array(CentreonCheckTargetSchema).optional(),
 });
 export type CentreonBinding = z.infer<typeof CentreonBindingSchema>;
+
+export interface DiagramMonitoringPreviewRow {
+  nodeKey: string;
+  label: string;
+  lbMatch?: ComponentHealth['lbMatch'];
+  mode: CentreonBindingMode;
+  target: string | null;
+  status: ComponentHealth['status'];
+  poolName: string | null;
+}
 
 export const DiagramNodeSchema = z.object({
   id: z.string().uuid(),
@@ -40,6 +65,8 @@ export const DiagramNodeSchema = z.object({
   customIconKey: IconKeySchema.nullable(),
   impact: ComponentImpactSchema,
   redundancyGroupId: z.string().uuid().nullable(),
+  autoRedundancyGroupId: z.string().uuid().nullable().optional(),
+  poolMembershipOverride: z.boolean().optional(),
   positionX: z.number(),
   positionY: z.number(),
   parentNodeKey: z.string().nullable(),
@@ -95,6 +122,12 @@ export const EnvironmentDiagramResponseSchema = z.object({
   requiresSafeguardForDowntime: z.boolean(),
   manualDowntimeAllowed: z.boolean(),
   hasLayoutSaved: z.boolean(),
+  monitoring: z
+    .object({
+      defaults: DiagramMonitoringRulesSchema,
+      overrides: DiagramMonitoringOverridesSchema,
+    })
+    .optional(),
   health: z.object({
     status: z.enum(['CRITICAL', 'WARNING', 'UNKNOWN', 'OK', 'UNMONITORED']),
     inDowntime: z.boolean(),

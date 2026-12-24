@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { eq, inArray } from 'drizzle-orm';
 import {
+  DiagramMonitoringOverridesSchema,
+  LB_SERVICE_CLASS,
   canEditApp,
   canUseManualDowntimeWindow,
   classifyCmdbItem,
@@ -11,6 +13,8 @@ import {
   resolveEffectiveCmdbSchema,
   type AuthUser,
   type CentreonBinding,
+  type CentreonCheckTarget,
+  type DiagramMonitoringOverrides,
   type CmdbItemKind,
   type DiagramAnnotation,
   type DiagramEdge,
@@ -42,12 +46,14 @@ import {
   deriveCmdbHaPools,
   getEnvironmentAppScope,
   isCmdbItemVisibleOnDiagram,
+  resolvePoolMembership,
   traverseEnvironmentCmdbGraph,
 } from './scope.js';
 
 export interface BuildEnvironmentDiagramOptions {
   ignoreSavedCustomizations?: boolean;
   resetCentreonBindings?: boolean;
+  monitoringOverrides?: DiagramMonitoringOverrides;
 }
 
 export async function buildEnvironmentDiagram(
@@ -109,6 +115,11 @@ export async function buildEnvironmentDiagram(
           .where(eq(componentCentreonBindings.environmentItemId, envItemId)),
     db.select().from(centreonStatusCache),
   ]);
+  const meta = metaRows[0];
+  const monitoringOverrides =
+    options?.monitoringOverrides ??
+    DiagramMonitoringOverridesSchema.parse(meta?.monitoringOverrides ?? {});
+  const monitoringRules = { ...centreonCfg.diagramMonitoring, ...monitoringOverrides };
 
   const relTypes = Array.from(
     new Set(
@@ -170,6 +181,7 @@ export async function buildEnvironmentDiagram(
     cmdbBySysId,
     savedRedundancyGroups,
     schema,
+    monitoringRules.allowLbPoolMembers,
   );
 
   const savedByKey = new Map(savedNodeRows.map((n) => [n.nodeKey, n]));
@@ -198,6 +210,7 @@ export async function buildEnvironmentDiagram(
           hostName: bindingRow.hostName,
           serviceIds: (bindingRow.serviceIds as number[]) ?? [],
           serviceNames: (bindingRow.serviceNames as string[]) ?? [],
+          checkTargets: bindingRow.checkTargets as CentreonCheckTarget[],
         }
       : { mode: 'auto', hostId: null, hostName: null, serviceIds: [], serviceNames: [] };
 
@@ -219,11 +232,14 @@ export async function buildEnvironmentDiagram(
         name: cmdbItem?.name ?? saved?.label ?? nodeKey,
         fqdn: cmdbItem?.fqdn ?? null,
         ipAddress: cmdbItem?.ipAddress ?? null,
+        sysClassName: cmdbItem?.sysClassName,
+        attributes: attrs,
       },
       binding,
       cacheIndex,
       centreonCfg,
       true,
+      monitoringRules,
     );
 
     const col = fallbackIdx % 4;
@@ -264,10 +280,11 @@ export async function buildEnvironmentDiagram(
       iconKey: customIcon ?? inferredIcon,
       customIconKey: customIcon,
       impact: (saved?.impact as 'critical' | 'informational') ?? 'critical',
-      redundancyGroupId:
-        saved !== undefined
-          ? (saved.redundancyGroupId ?? null)
-          : (derivedPools.autoGroupIdByMemberSysId.get(nodeKey) ?? null),
+      ...resolvePoolMembership(
+        saved,
+        cmdbItem?.sysClassName,
+        derivedPools.autoGroupIdByMemberSysId.get(nodeKey),
+      ),
       positionX: saved?.positionX ?? 120 + col * 280,
       positionY: saved?.positionY ?? 80 + row * 170,
       parentNodeKey: saved?.parentNodeKey ?? parentNodeKey,
@@ -328,16 +345,22 @@ export async function buildEnvironmentDiagram(
   const redundancyGroups: RedundancyGroup[] = derivedPools.mergedGroups;
   const poolNodeKeys = new Set(redundancyGroups.map((g) => `pool-${g.id}`));
   const validEndpointKeys = new Set<string>([...usedKeys, ...poolNodeKeys]);
+  const nodesByKey = new Map(nodes.map((node) => [node.nodeKey, node]));
 
   for (const te of finalTraversal.componentEdges) {
     const srcPool = derivedPools.groupByPoolSysId.get(te.sourceSysId);
     const tgtPool = derivedPools.groupByPoolSysId.get(te.targetSysId);
     const sourceKey = srcPool ? `pool-${srcPool.id}` : te.sourceSysId;
     const targetKey = tgtPool ? `pool-${tgtPool.id}` : te.targetSysId;
-    if (srcPool && derivedPools.autoGroupIdByMemberSysId.get(te.targetSysId) === srcPool.id) {
+    if (srcPool && nodesByKey.get(te.targetSysId)?.redundancyGroupId === srcPool.id) {
       continue;
     }
-    if (tgtPool && derivedPools.autoGroupIdByMemberSysId.get(te.sourceSysId) === tgtPool.id) {
+    const sourceNode = nodesByKey.get(te.sourceSysId);
+    if (
+      tgtPool &&
+      sourceNode?.sysClassName !== LB_SERVICE_CLASS &&
+      sourceNode?.redundancyGroupId === tgtPool.id
+    ) {
       continue;
     }
     if (!validEndpointKeys.has(sourceKey) || !validEndpointKeys.has(targetKey)) continue;
@@ -395,12 +418,13 @@ export async function buildEnvironmentDiagram(
       acknowledged: n.health.acknowledged,
       redundancyGroupId: n.redundancyGroupId,
       isDataInterface: n.kind === 'data_interface',
+      sharedHostId:
+        n.health.matchedBy === 'auto_shared_host' ? (n.health.hostId ?? undefined) : undefined,
     })),
     redundancyGroups,
     { downtimeSuppressesCritical: centreonCfg.downtimeSuppressesCritical },
   );
 
-  const meta = metaRows[0];
   return {
     environment: {
       id: env.id,
@@ -422,6 +446,7 @@ export async function buildEnvironmentDiagram(
       changePolicy.alwaysRequireSafeguard || requiresOwnerCoordinationSafeguard(user, scope),
     manualDowntimeAllowed: canUseManualDowntimeWindow(user, scope, changePolicy.requireApprovedChg),
     hasLayoutSaved: ignoreSaved ? false : Boolean(meta?.hasLayoutSaved),
+    monitoring: { defaults: centreonCfg.diagramMonitoring, overrides: monitoringOverrides },
     health: rollup,
     redundancyGroups,
     nodes,

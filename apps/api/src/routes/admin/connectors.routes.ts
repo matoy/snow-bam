@@ -103,6 +103,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
         .send({ error: 'Invalid Centreon settings', issues: parsed.error.issues });
     }
     await updateCentreonConfig(parsed.data.config, parsed.data.secrets, admin.id);
+    invalidateHealthSummaryCache();
     await rescheduleBackgroundSchedulers();
     await recordAudit({
       actor: admin,

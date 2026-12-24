@@ -1,4 +1,6 @@
 import {
+  LB_REFERENCE_CLASS_FIELD,
+  LB_SERVICE_CLASS,
   extractDeviceType,
   resolveEffectiveCmdbSchema,
   type ChangeRequestInfo,
@@ -238,6 +240,75 @@ export class LiveSnowConnector implements SnowConnector {
     });
   }
 
+  private async enrichLoadBalancerServices(items: RawCmdbItem[]): Promise<RawCmdbItem[]> {
+    const ids = [
+      ...new Set(
+        items.filter((item) => item.sysClassName === LB_SERVICE_CLASS).map((item) => item.sysId),
+      ),
+    ];
+    if (ids.length === 0) return items;
+    const rows = await runAdaptiveChunks(
+      ids,
+      80,
+      10,
+      (chunk) =>
+        this.tableGetAll(
+          LB_SERVICE_CLASS,
+          {
+            sysparm_query: `sys_idIN${chunk.join(',')}`,
+            sysparm_fields: `sys_id,load_balancer,${LB_REFERENCE_CLASS_FIELD}`,
+          },
+          250,
+        ),
+      4,
+    );
+    const rowsById = new Map(rows.map((row) => [getSnowRawValue(row, 'sys_id'), row]));
+    const unresolvedIds = [
+      ...new Set(
+        rows.flatMap((row) => {
+          const ref = getSnowRawValue(row, 'load_balancer');
+          return ref &&
+            /^[a-f0-9]{32}$/i.test(ref) &&
+            !getSnowRawValue(row, LB_REFERENCE_CLASS_FIELD)
+            ? [ref]
+            : [];
+        }),
+      ),
+    ];
+    const owners = await runAdaptiveChunks(
+      unresolvedIds,
+      80,
+      10,
+      (chunk) =>
+        this.tableGetAll(
+          this.config.tables.genericCi,
+          {
+            sysparm_query: `sys_idIN${chunk.join(',')}`,
+            sysparm_fields: 'sys_id,sys_class_name',
+          },
+          250,
+        ),
+      4,
+    );
+    const ownersById = new Map(
+      owners.map((row) => [getSnowRawValue(row, 'sys_id'), getSnowRawValue(row, 'sys_class_name')]),
+    );
+    return items.map((item) => {
+      const row = rowsById.get(item.sysId);
+      if (!row) return item;
+      const ref = getSnowRawValue(row, 'load_balancer');
+      return {
+        ...item,
+        attributes: {
+          ...item.attributes,
+          load_balancer: ref,
+          [LB_REFERENCE_CLASS_FIELD]:
+            getSnowRawValue(row, LB_REFERENCE_CLASS_FIELD) ?? ownersById.get(ref) ?? null,
+        },
+      };
+    });
+  }
+
   private async fetchItemsBySysIds(sysIds: string[]): Promise<RawCmdbItem[]> {
     const unique = Array.from(new Set(sysIds.filter(Boolean)));
     if (unique.length === 0) return [];
@@ -269,7 +340,7 @@ export class LiveSnowConnector implements SnowConnector {
         mapSnowRecord(r, this.config.tables.genericCi, this.baseUrl, this.config, this.schema),
       );
     const withNetgear = await this.enrichNetgearItems(mapped);
-    return this.enrichBusinessServiceItems(withNetgear);
+    return this.enrichLoadBalancerServices(await this.enrichBusinessServiceItems(withNetgear));
   }
 
   private async fetchRelationsByIds(
@@ -581,7 +652,9 @@ export class LiveSnowConnector implements SnowConnector {
       .map((r) =>
         mapSnowRecord(r, this.config.tables.genericCi, this.baseUrl, this.config, this.schema),
       );
-    return this.enrichBusinessServiceItems(await this.enrichNetgearItems(mapped));
+    return this.enrichLoadBalancerServices(
+      await this.enrichBusinessServiceItems(await this.enrichNetgearItems(mapped)),
+    );
   }
 
   listUpcomingChangeRequests(limit = 100): Promise<ChangeRequestInfo[]> {

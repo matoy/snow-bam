@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { HealthStatusSchema } from './health.js';
 import { IconKeySchema } from '../icons/catalog.js';
 
+export const LB_SERVICE_CLASS = 'cmdb_ci_lb_service';
+export const LB_REFERENCE_CLASS_FIELD = 'load_balancer.sys_class_name';
+
 export const CmdbItemKindSchema = z.enum([
   'business_app',
   'business_service',

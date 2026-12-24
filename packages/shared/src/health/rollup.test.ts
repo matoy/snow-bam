@@ -119,6 +119,25 @@ describe('Health roll-up engine', () => {
     expect(r.healthyCount).toBe(1);
   });
 
+  it('does not count one shared host twice toward pool quorum', () => {
+    const group: RedundancyGroup = {
+      id: POOL_ID,
+      name: 'Shared host',
+      minHealthy: 2,
+      color: '#3b82f6',
+    };
+    const first = makeComp({ id: 'rule-1', sharedHostId: 11 });
+    const second = makeComp({ id: 'rule-2', sharedHostId: 11 });
+    expect(computeRedundancyGroupRollup(group, [first, second])).toMatchObject({
+      healthyCount: 1,
+      status: 'WARNING',
+      degraded: true,
+    });
+    expect(
+      computeRedundancyGroupRollup(group, [first, { ...second, sharedHostId: 12 }]).status,
+    ).toBe('OK');
+  });
+
   it('excludes informational components and data interfaces from roll-up', () => {
     const result = computeHealthRollup([
       makeComp({ id: 'app', status: 'OK', impact: 'critical' }),

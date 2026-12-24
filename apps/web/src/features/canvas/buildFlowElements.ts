@@ -30,7 +30,7 @@ export function buildHaPoolNodes(
       (m) => existingById.get(m.nodeKey)?.position ?? { x: m.positionX, y: m.positionY },
     );
     const existingPool = existingById.get(`pool-${group.id}`);
-    const autoFrame = computePoolFrame(group, memberPositions, idx);
+    const autoFrame = computePoolFrame(memberPositions, idx);
 
     const posX =
       existingPool?.position.x ??
@@ -184,6 +184,7 @@ export function buildDiagramSavePayload(args: {
         customIconKey: n.customIconKey,
         impact: n.impact,
         redundancyGroupId: n.redundancyGroupId,
+        poolMembershipOverride: n.poolMembershipOverride,
         positionX: pos.x,
         positionY: pos.y,
         parentNodeKey: n.parentNodeKey,
@@ -214,16 +215,15 @@ export function buildDiagramSavePayload(args: {
     }),
     redundancyGroups: groups.map((g) => {
       const rfNode = rfNodes.find((n) => n.id === `pool-${g.id}`);
-      const measuredW = rfNode?.measured?.width ?? Number(rfNode?.style?.width);
-      const measuredH = rfNode?.measured?.height ?? Number(rfNode?.style?.height);
+      const width = Number(rfNode?.style?.width) || rfNode?.measured?.width;
+      const height = Number(rfNode?.style?.height) || rfNode?.measured?.height;
       return {
         ...g,
         positionX: rfNode ? rfNode.position.x : (g.positionX ?? null),
         positionY: rfNode ? rfNode.position.y : (g.positionY ?? null),
-        width:
-          Number.isFinite(measuredW) && measuredW > 0 ? Math.round(measuredW) : (g.width ?? null),
+        width: width && Number.isFinite(width) && width > 0 ? Math.round(width) : (g.width ?? null),
         height:
-          Number.isFinite(measuredH) && measuredH > 0 ? Math.round(measuredH) : (g.height ?? null),
+          height && Number.isFinite(height) && height > 0 ? Math.round(height) : (g.height ?? null),
       };
     }),
     resetCentreonBindings: Boolean(args.resetCentreonBindings),

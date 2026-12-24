@@ -101,8 +101,55 @@
     "openDiagram": "Open Architecture Diagram",
     "scheduleDowntime": "Schedule Downtime"
   },
+  "monitoring": {
+    "title": "Monitoring rules",
+    "network": "Network equipment",
+    "networkHint": "Match checks whose last path segment exactly matches the LB service name.",
+    "cloud": "Cloud resource",
+    "cloudHint": "Match the exact Centreon host name before the separator (device/rule).",
+    "inherit": "Inherit global setting",
+    "enabled": "Enable rule",
+    "ownerClass": "CMDB class referenced by load_balancer",
+    "separator": "Separator",
+    "checkPrefix": "Centreon check prefix",
+    "pathPrefix": "Path filter (optional)",
+    "poolMembers": "HA pool membership",
+    "allowMembers": "Automatically include LB services that are direct pool children",
+    "autoPool": "Automatic (CMDB)",
+    "invalid": "Check the CMDB class, separator, and check prefix.",
+    "preview": "Preview matches",
+    "apply": "Apply to diagram",
+    "noRows": "There are no LB services to preview in this diagram.",
+    "stageHint": "Save the diagram to keep and apply these rules.",
+    "sharedHost": "Shared host: {{host}}. This binding does not monitor the rule individually.",
+    "manualHint": "Select up to 100 checks on one or more hosts to override automatic matching.",
+    "removeCheck": "Remove {{check}} on {{host}}",
+    "applyChecks": "Save selected checks",
+    "restoreAuto": "Restore automatic matching",
+    "useHost": "Use host {{host}} and its services",
+    "disable": "Disable monitoring",
+    "mode": {
+      "auto": "Automatic",
+      "host": "Manual host",
+      "services": "Manual checks",
+      "none": "Disabled"
+    },
+    "issue": {
+      "missing_reference": "Equipment class unavailable. Check load_balancer in ServiceNow and rerun the CMDB sync.",
+      "unsupported_class": "No rule matches the referenced equipment class.",
+      "disabled": "Automatic matching is disabled.",
+      "invalid_name": "The name does not follow the expected device/rule format.",
+      "no_match": "No matching Centreon target.",
+      "ambiguous": "Multiple matches are possible. Refine the rule or choose the target manually."
+    }
+  },
   "canvas": {
     "autoLayout": "Auto Layout",
+    "layoutModes": {
+      "dependencies": "Dependency hierarchy",
+      "grid": "Compact grid",
+      "roles": "Lanes by role"
+    },
     "refreshCentreon": "Refresh Centreon Live",
     "addThirdParty": "Add CMDB CI",
     "addExternal": "Add External",

@@ -5,10 +5,11 @@ import { closeDb, getDb } from './db/client.js';
 import { runMigrations } from './db/migrate.js';
 import { syncCatalogAndGraphs, syncCentreonCache } from './services/sync.service.js';
 import { resetEnvCache } from './config.js';
-import { auditLogs, users } from './db/schema.js';
+import { auditLogs, centreonStatusCache, cmdbItems, cmdbRelations, users } from './db/schema.js';
 import { desc, eq } from 'drizzle-orm';
-import { formatMaskedSecretPreview } from '@snow-bam/shared';
+import { EnvironmentDiagramResponseSchema, formatMaskedSecretPreview } from '@snow-bam/shared';
 import { hashPassword } from './security/crypto.js';
+import { computeEnvironmentsHealthBatch } from './services/diagram/health-batch.js';
 
 const hasDatabase = Boolean(process.env.DATABASE_URL);
 
@@ -907,5 +908,146 @@ describe.skipIf(!hasDatabase)('API & PostgreSQL Integration Tests', () => {
     const meta = audit?.metadata as { wasReset?: boolean; resetCentreonBindings?: boolean } | null;
     expect(meta?.wasReset).toBe(true);
     expect(meta?.resetCentreonBindings).toBe(true);
+  });
+
+  it('previews and persists diagram monitoring rules without changing other environments', async () => {
+    const db = getDb();
+    const [env] = await db
+      .insert(cmdbItems)
+      .values({
+        sysId: 'integration-lb-env',
+        sysClassName: 'cmdb_ci_business_app',
+        name: 'LB integration',
+        kind: 'business_app',
+      })
+      .returning();
+    if (!env) throw new Error('Unable to seed the LB integration environment');
+    await db.insert(cmdbItems).values([
+      {
+        sysId: 'integration-lb-upstream',
+        sysClassName: 'cmdb_ci_lb_service',
+        name: 'integration-agw/rule',
+        kind: 'load_balancer',
+        attributes: { 'load_balancer.sys_class_name': 'cmdb_ci_cmp_resource' },
+      },
+      {
+        sysId: 'integration-lb-pool',
+        sysClassName: 'cmdb_ci_lb_pool',
+        name: 'Integration Pool',
+        kind: 'ha_pool',
+      },
+      {
+        sysId: 'integration-lb-member',
+        sysClassName: 'cmdb_ci_lb_service',
+        name: 'integration-virtual-server',
+        kind: 'load_balancer',
+        attributes: { 'load_balancer.sys_class_name': 'cmdb_ci_netgear' },
+      },
+      {
+        sysId: 'integration-lb-backend',
+        sysClassName: 'cmdb_ci_cmp_resource',
+        name: 'integration-backend',
+        kind: 'cloud_resource',
+      },
+    ]);
+    await db.insert(cmdbRelations).values(
+      [
+        [env.sysId, 'integration-lb-upstream'],
+        ['integration-lb-upstream', 'integration-lb-pool'],
+        ['integration-lb-pool', 'integration-lb-member'],
+        ['integration-lb-pool', 'integration-lb-backend'],
+      ].map(([parentSysId, childSysId]) => {
+        if (!parentSysId || !childSysId) throw new Error('Invalid LB integration relation');
+        return { parentSysId, childSysId, relationType: 'Depends on::Used by' };
+      }),
+    );
+    await db.insert(centreonStatusCache).values([
+      { hostId: 12000, hostName: 'integration-agw', hostStatus: 'OK' },
+      { hostId: 12001, hostName: 'integration-backend', hostStatus: 'OK' },
+      {
+        hostId: 12002,
+        hostName: 'integration-netgear',
+        hostStatus: 'OK',
+        servicesJson: [
+          {
+            hostId: 12002,
+            hostName: 'integration-netgear',
+            serviceId: 1,
+            name: 'Vserver-/Common/integration-virtual-server',
+            status: 'CRITICAL',
+            output: '',
+            inDowntime: false,
+            acknowledged: false,
+            lastCheck: null,
+            deepLink: null,
+          },
+        ],
+      },
+    ]);
+    const url = `/api/v1/environments/${env.id}/diagram`;
+    const headers = { cookie: adminCookie };
+    const read = async () => {
+      const response = await app.inject({ method: 'GET', url, headers });
+      expect(response.statusCode).toBe(200);
+      return EnvironmentDiagramResponseSchema.parse(response.json());
+    };
+    const initial = await read();
+    const pool = initial.redundancyGroups[0];
+    expect(initial.nodes.find((node) => node.nodeKey === 'integration-lb-upstream')).toMatchObject({
+      redundancyGroupId: null,
+      health: { matchedBy: 'auto_shared_host', hostId: 12000 },
+    });
+    expect(initial.nodes.find((node) => node.nodeKey === 'integration-lb-member')).toMatchObject({
+      redundancyGroupId: pool?.id,
+      poolMembershipOverride: false,
+      health: { matchedBy: 'auto_lb_services', status: 'CRITICAL' },
+    });
+    expect(initial.nodes.find((node) => node.nodeKey === 'integration-lb-backend')).toMatchObject({
+      redundancyGroupId: pool?.id,
+      health: { matchedBy: 'auto_match', hostId: 12001 },
+    });
+    expect(initial.health.status).toBe('WARNING');
+    expect((await computeEnvironmentsHealthBatch([env])).get(env.id)?.status).toBe(
+      initial.health.status,
+    );
+
+    const payload = { allowLbPoolMembers: false };
+    const preview = await app.inject({
+      method: 'POST',
+      url: `${url}/monitoring/preview`,
+      headers,
+      payload,
+    });
+    expect(preview.statusCode).toBe(200);
+    expect(preview.json()).toContainEqual(
+      expect.objectContaining({ nodeKey: 'integration-lb-member', poolName: null }),
+    );
+    expect((await read()).monitoring?.overrides).toEqual({});
+
+    const save = await app.inject({
+      method: 'PUT',
+      url,
+      headers,
+      payload: {
+        nodes: initial.nodes,
+        edges: initial.edges,
+        annotations: initial.annotations,
+        redundancyGroups: initial.redundancyGroups,
+        monitoringOverrides: payload,
+      },
+    });
+    expect(save.statusCode).toBe(200);
+    const updated = await read();
+    expect(updated.monitoring).toMatchObject({
+      defaults: { allowLbPoolMembers: true },
+      overrides: payload,
+    });
+    expect(
+      updated.nodes.find((node) => node.nodeKey === 'integration-lb-member')?.redundancyGroupId,
+    ).toBeNull();
+    expect(updated.health.status).toBe('CRITICAL');
+    expect((await computeEnvironmentsHealthBatch([env])).get(env.id)?.status).toBe(
+      updated.health.status,
+    );
   });
 });

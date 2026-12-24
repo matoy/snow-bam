@@ -541,6 +541,35 @@ export function matchesClassFilterList(
 export const LEGACY_CENTREON_DEEP_LINK_TEMPLATE =
   '{baseUrl}/centreon/monitoring/resources?filter=%7B%22search%22%3A%22{hostName}%22%7D';
 
+const ruleBase = z.object({
+  enabled: z.boolean(),
+  ownerClass: z.string().trim().min(1).max(120),
+  separator: z.string().min(1).max(16),
+});
+
+export const DiagramMonitoringRulesSchema = z.object({
+  network: ruleBase.extend({
+    checkPrefix: z.string().min(1).max(120),
+    pathPrefix: z.string().max(250),
+  }),
+  cloud: ruleBase,
+  allowLbPoolMembers: z.boolean(),
+});
+export type DiagramMonitoringRules = z.infer<typeof DiagramMonitoringRulesSchema>;
+export const DiagramMonitoringOverridesSchema = DiagramMonitoringRulesSchema.partial().strict();
+export type DiagramMonitoringOverrides = z.infer<typeof DiagramMonitoringOverridesSchema>;
+export const DEFAULT_DIAGRAM_MONITORING_RULES: DiagramMonitoringRules = {
+  network: {
+    enabled: true,
+    ownerClass: 'cmdb_ci_netgear',
+    separator: '/',
+    checkPrefix: 'Vserver-',
+    pathPrefix: '',
+  },
+  cloud: { enabled: true, ownerClass: 'cmdb_ci_cmp_resource', separator: '/' },
+  allowLbPoolMembers: true,
+};
+
 export const CentreonConfigSchema = z.object({
   baseUrl: z.string().default(''),
   apiVersion: z.string().trim().min(1).max(64).default('latest'),
@@ -566,6 +595,7 @@ export const CentreonConfigSchema = z.object({
       stripFqdnDomain: z.boolean().default(true),
     })
     .prefault({}),
+  diagramMonitoring: DiagramMonitoringRulesSchema.default(DEFAULT_DIAGRAM_MONITORING_RULES),
   downtimeSuppressesCritical: z.boolean().default(false),
 });
 export type CentreonConfig = z.infer<typeof CentreonConfigSchema>;

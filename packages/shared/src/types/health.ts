@@ -28,7 +28,33 @@ export const ComponentHealthSchema = z.object({
   output: z.string().nullable(),
   inDowntime: z.boolean(),
   acknowledged: z.boolean(),
-  matchedBy: z.enum(['manual_host', 'manual_services', 'auto_match', 'none']),
+  matchedBy: z.enum([
+    'manual_host',
+    'manual_services',
+    'auto_match',
+    'auto_lb_services',
+    'auto_shared_host',
+    'none',
+  ]),
+  lbMatch: z
+    .object({
+      profile: z.enum(['network', 'cloud']).optional(),
+      ownerClass: z.string().optional(),
+      issue: z
+        .enum([
+          'missing_reference',
+          'unsupported_class',
+          'disabled',
+          'invalid_name',
+          'no_match',
+          'ambiguous',
+        ])
+        .optional(),
+      target: z.string().optional(),
+    })
+    .optional(),
+  ambiguousServicePaths: z.array(z.string()).optional(),
+  degraded: z.boolean().optional(),
   services: z.array(CentreonServiceCheckSchema),
   lastSyncedAt: z.string().nullable(),
   deepLink: z.string().nullable(),
@@ -57,6 +83,7 @@ export interface RollupComponentInput {
   acknowledged: boolean;
   redundancyGroupId: string | null;
   isDataInterface?: boolean;
+  sharedHostId?: number;
 }
 
 export interface RedundancyGroupRollup {

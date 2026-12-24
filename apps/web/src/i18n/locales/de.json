@@ -101,8 +101,55 @@
     "openDiagram": "Architekturdiagramm öffnen",
     "scheduleDowntime": "Downtime planen"
   },
+  "monitoring": {
+    "title": "Überwachungsregeln",
+    "network": "Netzwerkgerät",
+    "networkHint": "Ordnet Prüfungen zu, deren letztes Pfadsegment genau dem Namen des LB-Dienstes entspricht.",
+    "cloud": "Cloud-Ressource",
+    "cloudHint": "Sucht den exakten Centreon-Hostnamen vor dem Trennzeichen (Gerät/Regel).",
+    "inherit": "Globale Einstellung übernehmen",
+    "enabled": "Regel aktivieren",
+    "ownerClass": "Von load_balancer referenzierte CMDB-Klasse",
+    "separator": "Trennzeichen",
+    "checkPrefix": "Präfix der Centreon-Prüfungen",
+    "pathPrefix": "Pfadfilter (optional)",
+    "poolMembers": "Mitglieder der HA-Pools",
+    "allowMembers": "LB-Dienste als direkte untergeordnete Elemente automatisch aufnehmen",
+    "autoPool": "Automatisch (CMDB)",
+    "invalid": "Prüfen Sie CMDB-Klasse, Trennzeichen und Prüfpräfix.",
+    "preview": "Zuordnungen anzeigen",
+    "apply": "Auf Diagramm anwenden",
+    "noRows": "Dieses Diagramm enthält keine LB-Dienste für die Vorschau.",
+    "stageHint": "Speichern Sie das Diagramm, um die Regeln zu übernehmen.",
+    "sharedHost": "Gemeinsam genutzter Host: {{host}}. Die Regel wird nicht einzeln überwacht.",
+    "manualHint": "Wählen Sie bis zu 100 Prüfungen auf einem oder mehreren Hosts, um die automatische Zuordnung zu ersetzen.",
+    "removeCheck": "{{check}} auf {{host}} entfernen",
+    "applyChecks": "Ausgewählte Prüfungen speichern",
+    "restoreAuto": "Automatische Zuordnung wiederherstellen",
+    "useHost": "Host {{host}} und seine Dienste verwenden",
+    "disable": "Überwachung deaktivieren",
+    "mode": {
+      "auto": "Automatisch",
+      "host": "Manueller Host",
+      "services": "Manuelle Prüfungen",
+      "none": "Deaktiviert"
+    },
+    "issue": {
+      "missing_reference": "Geräteklasse nicht verfügbar. Prüfen Sie load_balancer in ServiceNow und synchronisieren Sie die CMDB erneut.",
+      "unsupported_class": "Keine Regel entspricht der referenzierten Geräteklasse.",
+      "disabled": "Die automatische Zuordnung ist deaktiviert.",
+      "invalid_name": "Der Name entspricht nicht dem erwarteten Format Gerät/Regel.",
+      "no_match": "Kein passendes Centreon-Ziel.",
+      "ambiguous": "Mehrere Zuordnungen sind möglich. Präzisieren Sie die Regel oder wählen Sie das Ziel manuell aus."
+    }
+  },
   "canvas": {
     "autoLayout": "Auto-Layout",
+    "layoutModes": {
+      "dependencies": "Abhängigkeitshierarchie",
+      "grid": "Kompaktes Raster",
+      "roles": "Spalten nach Rolle"
+    },
     "refreshCentreon": "Centreon live aktualisieren",
     "addThirdParty": "CMDB-CI hinzufügen",
     "addExternal": "Extern hinzufügen",

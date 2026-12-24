@@ -3,10 +3,14 @@ import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   CentreonBindingModeSchema,
+  CentreonCheckTargetSchema,
   ComponentImpactSchema,
+  DiagramMonitoringOverridesSchema,
   IconKeySchema,
+  LB_SERVICE_CLASS,
   canEditApp,
   canReadApp,
+  type DiagramMonitoringPreviewRow,
 } from '@snow-bam/shared';
 import { getDb } from '../db/client.js';
 import {
@@ -40,6 +44,7 @@ const SaveDiagramSchema = z.object({
       customIconKey: IconKeySchema.nullable().optional(),
       impact: ComponentImpactSchema.default('critical'),
       redundancyGroupId: z.string().uuid().nullable().optional(),
+      poolMembershipOverride: z.boolean().optional(),
       positionX: z.number(),
       positionY: z.number(),
       parentNodeKey: z.string().nullable().optional(),
@@ -92,10 +97,51 @@ const SaveDiagramSchema = z.object({
     }),
   ),
   resetCentreonBindings: z.boolean().optional().default(false),
+  monitoringOverrides: DiagramMonitoringOverridesSchema.optional(),
   wasReset: z.boolean().optional().default(false),
 });
 
 export async function diagramRoutes(app: FastifyInstance): Promise<void> {
+  app.post('/api/v1/environments/:envId/diagram/monitoring/preview', async (req, reply) => {
+    const user = requireAuth(req, reply);
+    if (!user) return;
+    const { envId } = req.params as { envId: string };
+    const resolved = await getEnvironmentAppScope(envId);
+    if (!resolved) return reply.code(404).send({ error: 'Environment not found' });
+    if (!canEditApp(user, resolved.scope)) {
+      return reply.code(403).send({ error: 'Edit permission required' });
+    }
+    const parsed = DiagramMonitoringOverridesSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ error: 'Invalid monitoring overrides', issues: parsed.error.issues });
+    }
+    const preview = await buildEnvironmentDiagram(envId, user, {
+      monitoringOverrides: parsed.data,
+    });
+    if (!preview) return reply.code(404).send({ error: 'Environment not found' });
+    const poolNames = new Map(preview.redundancyGroups.map((group) => [group.id, group.name]));
+    return preview.nodes
+      .filter((node) => node.sysClassName === LB_SERVICE_CLASS)
+      .map((node): DiagramMonitoringPreviewRow => ({
+        nodeKey: node.nodeKey,
+        label: node.label,
+        lbMatch: node.health.lbMatch,
+        mode: node.binding.mode,
+        target:
+          node.health.lbMatch?.target ??
+          node.health.hostName ??
+          (node.health.services.length
+            ? node.health.services
+                .map((service) => `${service.hostName}: ${service.name}`)
+                .join(', ')
+            : null),
+        status: node.health.status,
+        poolName: node.redundancyGroupId ? (poolNames.get(node.redundancyGroupId) ?? null) : null,
+      }));
+  });
+
   app.get('/api/v1/environments/:envId/diagram', async (req, reply) => {
     const user = requireAuth(req, reply);
     if (!user) return;
@@ -179,6 +225,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
           description: n.description ?? null,
           customIconKey: n.customIconKey ?? null,
           impact: n.impact,
+          poolMembershipOverride: n.poolMembershipOverride,
           redundancyGroupId:
             n.redundancyGroupId && validGroupIds.has(n.redundancyGroupId)
               ? n.redundancyGroupId
@@ -249,12 +296,18 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         .values({
           environmentItemId: envId,
           hasLayoutSaved: true,
+          monitoringOverrides: parsed.data.monitoringOverrides,
           updatedBy: user.id,
           updatedAt: new Date(),
         })
         .onConflictDoUpdate({
           target: environmentDiagrams.environmentItemId,
-          set: { hasLayoutSaved: true, updatedBy: user.id, updatedAt: new Date() },
+          set: {
+            hasLayoutSaved: true,
+            monitoringOverrides: parsed.data.monitoringOverrides,
+            updatedBy: user.id,
+            updatedAt: new Date(),
+          },
         });
     });
 
@@ -269,6 +322,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         groupCount: parsed.data.redundancyGroups.length,
         wasReset: parsed.data.wasReset,
         resetCentreonBindings: parsed.data.resetCentreonBindings,
+        monitoringOverridesUpdated: parsed.data.monitoringOverrides !== undefined,
       },
     });
 
@@ -412,7 +466,17 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         hostName: z.string().nullable().default(null),
         serviceIds: z.array(z.number().int()).default([]),
         serviceNames: z.array(z.string()).default([]),
+        checkTargets: z.array(CentreonCheckTargetSchema).max(100).default([]),
       })
+      .refine(
+        ({ mode, hostId, serviceIds, checkTargets }) =>
+          checkTargets.length === 0 ||
+          (mode === 'services' &&
+            hostId === null &&
+            serviceIds.length === 0 &&
+            new Set(checkTargets.map(({ hostId, serviceId }) => `${hostId}:${serviceId}`)).size ===
+              checkTargets.length),
+      )
       .safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid Centreon binding' });
 
@@ -427,6 +491,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
         hostName: parsed.data.hostName,
         serviceIds: parsed.data.serviceIds,
         serviceNames: parsed.data.serviceNames,
+        checkTargets: parsed.data.checkTargets,
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -437,13 +502,15 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
           hostName: parsed.data.hostName,
           serviceIds: parsed.data.serviceIds,
           serviceNames: parsed.data.serviceNames,
+          checkTargets: parsed.data.checkTargets,
           updatedAt: new Date(),
         },
       });
 
-    if (parsed.data.hostId) {
-      await refreshCentreonLiveForHosts([parsed.data.hostId]);
-    }
+    const hostIds = parsed.data.hostId
+      ? [parsed.data.hostId]
+      : [...new Set(parsed.data.checkTargets.map(({ hostId }) => hostId))];
+    if (hostIds.length > 0) await refreshCentreonLiveForHosts(hostIds);
 
     invalidateHealthSummaryCache();
     return buildEnvironmentDiagram(envId, user);
@@ -462,9 +529,15 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const current = await buildEnvironmentDiagram(envId, user);
-    const displayedHostIds = (current?.nodes ?? [])
-      .map((n) => n.health.hostId)
-      .filter((id): id is number => id !== null);
+    const displayedHostIds = [
+      ...new Set(
+        (current?.nodes ?? []).flatMap(({ health, binding }) => [
+          ...(health.hostId === null ? [] : [health.hostId]),
+          ...health.services.map(({ hostId }) => hostId),
+          ...(binding.checkTargets ?? []).map(({ hostId }) => hostId),
+        ]),
+      ),
+    ];
 
     await refreshCentreonLiveForHosts(displayedHostIds);
 

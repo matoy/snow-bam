@@ -303,7 +303,11 @@ export async function previewEnvironmentDowntime(
     .map((n) => {
       const hasServicesOnly = n.binding.mode === 'services' && n.binding.serviceIds.length > 0;
       const centreonTargetType: DowntimeTargetPreview['centreonTargetType'] =
-        n.health.hostId === null ? 'none' : hasServicesOnly ? 'services' : 'host';
+        n.health.hostId === null || n.health.matchedBy === 'auto_shared_host'
+          ? 'none'
+          : hasServicesOnly
+            ? 'services'
+            : 'host';
 
       // Direct CMDB components checked by default; third-party/network shared unchecked by default
       const defaultSelected =

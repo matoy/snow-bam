@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
-import type { CentreonConfig } from '@snow-bam/shared';
+import { DiagramMonitoringRulesSchema, type CentreonConfig } from '@snow-bam/shared';
+import { DiagramMonitoringFields } from '../../components/DiagramMonitoringFields';
 import { NoAutofillInput } from './NoAutofillInput';
 import type { AdminSettingsResponse } from './types';
 
@@ -217,9 +218,25 @@ export function CentreonSettingsTab({
           </label>
         </div>
       </div>
+      <h3 className="text-sm font-semibold">{t('monitoring.title')}</h3>
+      <DiagramMonitoringFields
+        rules={centreon.diagramMonitoring}
+        onChange={(patch) =>
+          onCentreonChange({
+            ...centreon,
+            diagramMonitoring: { ...centreon.diagramMonitoring, ...patch },
+          })
+        }
+      />
+      {!DiagramMonitoringRulesSchema.safeParse(centreon.diagramMonitoring).success && (
+        <p role="alert" className="text-xs text-red-600">
+          {t('monitoring.invalid')}
+        </p>
+      )}
       <div className="flex gap-2">
         <button
           type="button"
+          disabled={!DiagramMonitoringRulesSchema.safeParse(centreon.diagramMonitoring).success}
           onClick={() =>
             void onSaveAndReload(
               '/api/v1/admin/settings/centreon',

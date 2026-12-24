@@ -101,8 +101,55 @@
     "openDiagram": "Abrir diagrama de arquitectura",
     "scheduleDowntime": "Programar Downtime"
   },
+  "monitoring": {
+    "title": "Reglas de supervisión",
+    "network": "Equipo de red",
+    "networkHint": "Vincula las comprobaciones cuyo último segmento coincide exactamente con el nombre del servicio LB.",
+    "cloud": "Recurso en la nube",
+    "cloudHint": "Busca el nombre exacto del host de Centreon antes del separador (equipo/regla).",
+    "inherit": "Heredar la configuración global",
+    "enabled": "Activar la regla",
+    "ownerClass": "Clase CMDB referenciada por load_balancer",
+    "separator": "Separador",
+    "checkPrefix": "Prefijo de las comprobaciones de Centreon",
+    "pathPrefix": "Filtro de ruta (opcional)",
+    "poolMembers": "Miembros de los grupos HA",
+    "allowMembers": "Incluir automáticamente los servicios LB que son hijos directos del grupo",
+    "autoPool": "Automático (CMDB)",
+    "invalid": "Compruebe la clase CMDB, el separador y el prefijo de las comprobaciones.",
+    "preview": "Previsualizar coincidencias",
+    "apply": "Aplicar al diagrama",
+    "noRows": "No hay servicios LB para previsualizar en este diagrama.",
+    "stageHint": "Guarde el diagrama para conservar y aplicar las reglas.",
+    "sharedHost": "Host compartido: {{host}}. Esta vinculación no supervisa la regla individualmente.",
+    "manualHint": "Seleccione hasta 100 comprobaciones en uno o varios hosts para sustituir la vinculación automática.",
+    "removeCheck": "Quitar {{check}} en {{host}}",
+    "applyChecks": "Guardar las comprobaciones seleccionadas",
+    "restoreAuto": "Restablecer la vinculación automática",
+    "useHost": "Usar el host {{host}} y sus servicios",
+    "disable": "Desactivar la supervisión",
+    "mode": {
+      "auto": "Automática",
+      "host": "Host manual",
+      "services": "Comprobaciones manuales",
+      "none": "Desactivada"
+    },
+    "issue": {
+      "missing_reference": "Clase del equipo no disponible. Compruebe load_balancer en ServiceNow y vuelva a sincronizar la CMDB.",
+      "unsupported_class": "Ninguna regla coincide con la clase del equipo referenciado.",
+      "disabled": "La vinculación automática está desactivada.",
+      "invalid_name": "El nombre no sigue el formato esperado equipo/regla.",
+      "no_match": "No se encontró un destino de Centreon.",
+      "ambiguous": "Hay varias coincidencias posibles. Ajuste la regla o elija el destino manualmente."
+    }
+  },
   "canvas": {
-    "autoLayout": "Auto diseño",
+    "autoLayout": "Disposición automática",
+    "layoutModes": {
+      "dependencies": "Jerarquía de dependencias",
+      "grid": "Cuadrícula compacta",
+      "roles": "Carriles por función"
+    },
     "refreshCentreon": "Actualizar Centreon en vivo",
     "addThirdParty": "Añadir CI CMDB",
     "addExternal": "Añadir externo",

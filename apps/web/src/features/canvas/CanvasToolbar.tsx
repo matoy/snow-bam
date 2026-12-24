@@ -7,18 +7,19 @@ import {
   ExternalLink,
   Hand,
   Layers,
-  LayoutGrid,
   MousePointer2,
   Plus,
   RefreshCw,
   RotateCcw,
   Save,
+  Settings2,
   Shield,
   StickyNote,
   Square,
 } from 'lucide-react';
 import type { EnvironmentDiagramResponse } from '@snow-bam/shared';
 import { HealthBadge } from '../../components/HealthBadge';
+import { AUTO_LAYOUT_MODES, type AutoLayoutMode } from './layout';
 
 interface CanvasToolbarProps {
   envId: string | undefined;
@@ -30,12 +31,13 @@ interface CanvasToolbarProps {
   isSaving: boolean;
   isResetting: boolean;
   onRefreshLive: () => void;
-  onAutoLayout: () => void;
+  onAutoLayout: (mode: AutoLayoutMode) => void;
   onOpenThirdParty: () => void;
   onOpenExternal: () => void;
   onAddNote: () => void;
   onAddZone: () => void;
   onOpenHaModal: () => void;
+  onOpenMonitoring?: () => void;
   onOpenResetModal: () => void;
   onSave: () => void;
   onExportImage: (format: 'png' | 'svg') => void;
@@ -57,6 +59,7 @@ export function CanvasToolbar({
   onAddNote,
   onAddZone,
   onOpenHaModal,
+  onOpenMonitoring,
   onOpenResetModal,
   onSave,
   onExportImage,
@@ -157,17 +160,37 @@ export function CanvasToolbar({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onAutoLayout}
-            className="btn-secondary inline-flex items-center gap-1 text-xs cursor-pointer"
+          <select
+            aria-label={t('canvas.autoLayout')}
+            className="btn-secondary text-xs cursor-pointer"
+            value=""
+            onChange={(event) => {
+              const mode = AUTO_LAYOUT_MODES.find((option) => option === event.target.value);
+              if (mode) onAutoLayout(mode);
+            }}
           >
-            <LayoutGrid size={13} />
-            {t('canvas.autoLayout')}
-          </button>
+            <option value="" disabled>
+              {t('canvas.autoLayout')}
+            </option>
+            {AUTO_LAYOUT_MODES.map((mode) => (
+              <option key={mode} value={mode}>
+                {t(`canvas.layoutModes.${mode}`)}
+              </option>
+            ))}
+          </select>
 
           {canEdit && (
             <>
+              {onOpenMonitoring && (
+                <button
+                  type="button"
+                  onClick={onOpenMonitoring}
+                  className="btn-secondary inline-flex items-center gap-1 text-xs cursor-pointer"
+                >
+                  <Settings2 size={13} />
+                  {t('monitoring.title')}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onOpenThirdParty}

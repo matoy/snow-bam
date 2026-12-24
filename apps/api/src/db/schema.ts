@@ -299,6 +299,7 @@ export const environmentDiagrams = pgTable('environment_diagrams', {
     .primaryKey()
     .references(() => cmdbItems.id, { onDelete: 'cascade' }),
   hasLayoutSaved: boolean('has_layout_saved').notNull().default(false),
+  monitoringOverrides: jsonb('monitoring_overrides').notNull().default({}),
   lastCmdbSyncAt: timestamp('last_cmdb_sync_at', { withTimezone: true }),
   lastCentreonSyncAt: timestamp('last_centreon_sync_at', { withTimezone: true }),
   updatedBy: uuid('updated_by').references(() => users.id, { onDelete: 'set null' }),
@@ -344,6 +345,7 @@ export const diagramNodes = pgTable(
     redundancyGroupId: uuid('redundancy_group_id').references(() => diagramRedundancyGroups.id, {
       onDelete: 'set null',
     }),
+    poolMembershipOverride: boolean('pool_membership_override'),
     positionX: doublePrecision('position_x').notNull().default(0),
     positionY: doublePrecision('position_y').notNull().default(0),
     parentNodeKey: text('parent_node_key'),
@@ -366,6 +368,7 @@ export const componentCentreonBindings = pgTable(
     hostName: text('host_name'),
     serviceIds: jsonb('service_ids').notNull().default([]),
     serviceNames: jsonb('service_names').notNull().default([]),
+    checkTargets: jsonb('check_targets').notNull().default([]),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex('centreon_binding_env_node_idx').on(t.environmentItemId, t.nodeKey)],

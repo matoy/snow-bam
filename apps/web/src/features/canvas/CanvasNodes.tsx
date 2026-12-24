@@ -51,6 +51,7 @@ export function ComponentCardNode({ data, selected }: NodeProps<Node<ComponentNo
       <div className="mt-2 flex items-center justify-between gap-1">
         <HealthBadge
           status={n.health.status}
+          degraded={n.health.degraded}
           inDowntime={n.health.inDowntime}
           acknowledged={n.health.acknowledged}
           compact

@@ -232,6 +232,7 @@ CREATE TABLE IF NOT EXISTS environment_diagrams (
   updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE environment_diagrams ADD COLUMN IF NOT EXISTS monitoring_overrides jsonb NOT NULL DEFAULT '{}'::jsonb;
 
 CREATE TABLE IF NOT EXISTS diagram_redundancy_groups (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -272,6 +273,7 @@ CREATE TABLE IF NOT EXISTS diagram_nodes (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS diagram_nodes_env_key_idx ON diagram_nodes (environment_item_id, node_key);
+ALTER TABLE diagram_nodes ADD COLUMN IF NOT EXISTS pool_membership_override boolean;
 
 CREATE TABLE IF NOT EXISTS component_centreon_bindings (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -285,6 +287,7 @@ CREATE TABLE IF NOT EXISTS component_centreon_bindings (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS centreon_binding_env_node_idx ON component_centreon_bindings (environment_item_id, node_key);
+ALTER TABLE component_centreon_bindings ADD COLUMN IF NOT EXISTS check_targets jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS diagram_edges (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -16,11 +16,13 @@ import {
   type Connection,
   type Edge,
   type Node,
+  type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type {
   CmdbItemSummary,
   DiagramAnnotation,
+  DiagramMonitoringOverrides,
   DiagramNode,
   EnvironmentDiagramResponse,
   IconKey,
@@ -35,13 +37,14 @@ import {
 } from '../features/canvas/CanvasNodes';
 import { CanvasToolbar } from '../features/canvas/CanvasToolbar';
 import { ComponentInspector } from '../features/canvas/ComponentInspector';
+import { DiagramMonitoringDialog } from '../features/canvas/DiagramMonitoringDialog';
 import {
   AnnotationInspector,
   EdgeInspector,
   HaPoolInspector,
 } from '../features/canvas/CanvasSideInspectors';
 import { CanvasModals } from '../features/canvas/CanvasModals';
-import { applyDagreAutoLayout, computePoolFrame } from '../features/canvas/layout';
+import { applyAutoLayout, computePoolFrame, type AutoLayoutMode } from '../features/canvas/layout';
 import {
   buildBaseFlowNodes,
   buildFlowEdges,
@@ -66,6 +69,7 @@ export function EnvironmentCanvasPage() {
   const { envId } = useParams<{ envId: string }>();
   const { t } = useTranslation();
   const flowWrapperRef = useRef<HTMLDivElement>(null);
+  const flowInstanceRef = useRef<ReactFlowInstance<Node, Edge> | null>(null);
   const zoneTitleClickIdRef = useRef<string | null>(null);
 
   const [rfNodes, setRfNodes, onNodesChange] = useNodesState<Node>([]);
@@ -96,6 +100,11 @@ export function EnvironmentCanvasPage() {
   const [resetIncludeBindings, setResetIncludeBindings] = useState(false);
   const [pendingReset, setPendingReset] = useState(false);
   const [pendingResetBindings, setPendingResetBindings] = useState(false);
+  const [monitoringOpen, setMonitoringOpen] = useState(false);
+  const [monitoringDraft, setMonitoringDraft] = useState<{
+    envId: string;
+    value: DiagramMonitoringOverrides;
+  } | null>(null);
   const [previewHealthGroups, setPreviewHealthGroups] = useState<
     EnvironmentDiagramResponse['health']['groups'] | null
   >(null);
@@ -222,6 +231,8 @@ export function EnvironmentCanvasPage() {
   );
 
   const activeHealthGroups = previewHealthGroups ?? diagramQuery.data?.health.groups;
+  const monitoring = diagramQuery.data?.monitoring;
+  const pendingMonitoring = monitoringDraft?.envId === envId ? monitoringDraft?.value : undefined;
 
   const applyDiagramSnapshot = useCallback(
     (data: EnvironmentDiagramResponse, autoLayout: boolean) => {
@@ -241,16 +252,14 @@ export function EnvironmentCanvasPage() {
       setSelectedEdgeId(null);
       const baseFlowNodes = buildBaseFlowNodes(data, updateAnnotationLocal);
       const flowEdges = buildFlowEdges(data);
-      const laidOut = autoLayout ? applyDagreAutoLayout(baseFlowNodes, flowEdges) : baseFlowNodes;
-      setRfNodes(
-        syncHaPoolNodes(
-          data.redundancyGroups,
-          data.nodes,
-          laidOut,
-          data.health.groups,
-          data.canEdit,
-        ),
+      const flowNodes = syncHaPoolNodes(
+        data.redundancyGroups,
+        data.nodes,
+        baseFlowNodes,
+        data.health.groups,
+        data.canEdit,
       );
+      setRfNodes(autoLayout ? applyAutoLayout(flowNodes, flowEdges, 'dependencies') : flowNodes);
       setRfEdges(flowEdges);
     },
     [setRfEdges, setRfNodes, syncHaPoolNodes, updateAnnotationLocal],
@@ -292,7 +301,9 @@ export function EnvironmentCanvasPage() {
     extIcon,
     pendingReset,
     pendingResetBindings,
+    monitoringOverrides: pendingMonitoring,
     onAfterSave: () => {
+      setMonitoringDraft(null);
       setPendingReset(false);
       setPendingResetBindings(false);
       setPreviewHealthGroups(null);
@@ -395,14 +406,20 @@ export function EnvironmentCanvasPage() {
       if (nodeKeys.length === 0) return;
       const keySet = new Set(nodeKeys);
       const nextModels = localModels.map((n) =>
-        keySet.has(n.nodeKey) ? { ...n, redundancyGroupId: poolId } : n,
+        keySet.has(n.nodeKey)
+          ? { ...n, redundancyGroupId: poolId, poolMembershipOverride: true }
+          : n,
       );
       setLocalModels(nextModels);
       setRfNodes((prev) => {
         const updated = prev.map((n) => {
           if (!keySet.has(n.id)) return n;
           const d = n.data as ComponentNodeData;
-          const updatedModel = { ...d.model, redundancyGroupId: poolId };
+          const updatedModel = {
+            ...d.model,
+            redundancyGroupId: poolId,
+            poolMembershipOverride: true,
+          };
           const groupName = poolId ? groups.find((g) => g.id === poolId)?.name : undefined;
           return { ...n, data: { model: updatedModel, groupName } };
         });
@@ -422,7 +439,7 @@ export function EnvironmentCanvasPage() {
       const memberPositions = members.map(
         (m) => posById.get(m.nodeKey) ?? { x: m.positionX, y: m.positionY },
       );
-      const frame = computePoolFrame(group, memberPositions, Math.max(0, idx));
+      const frame = computePoolFrame(memberPositions, idx);
       updateGroupGeometry(groupId, {
         positionX: frame.x,
         positionY: frame.y,
@@ -436,7 +453,9 @@ export function EnvironmentCanvasPage() {
   const deletePoolById = (groupId: string) => {
     const nextGroups = groups.filter((x) => x.id !== groupId);
     const nextModels = localModels.map((m) =>
-      m.redundancyGroupId === groupId ? { ...m, redundancyGroupId: null } : m,
+      m.redundancyGroupId === groupId
+        ? { ...m, redundancyGroupId: null, poolMembershipOverride: true }
+        : m,
     );
     setGroups(nextGroups);
     setLocalModels(nextModels);
@@ -471,7 +490,10 @@ export function EnvironmentCanvasPage() {
         if (poolConn) {
           const member = localModels.find((m) => m.nodeKey === poolConn.componentKey);
           if (member && member.redundancyGroupId === poolConn.poolId) {
-            updateLocalNode(poolConn.componentKey, { redundancyGroupId: null });
+            updateLocalNode(poolConn.componentKey, {
+              redundancyGroupId: null,
+              poolMembershipOverride: true,
+            });
           }
         }
       }
@@ -511,7 +533,10 @@ export function EnvironmentCanvasPage() {
       const poolConn = resolvePoolConnection(conn.source, conn.target);
       if (poolConn) {
         const pool = groups.find((g) => g.id === poolConn.poolId);
-        updateLocalNode(poolConn.componentKey, { redundancyGroupId: poolConn.poolId });
+        updateLocalNode(poolConn.componentKey, {
+          redundancyGroupId: poolConn.poolId,
+          poolMembershipOverride: true,
+        });
         setRfEdges((eds) => {
           const exists = eds.some(
             (e) =>
@@ -610,6 +635,13 @@ export function EnvironmentCanvasPage() {
     setSelectedAnnotationId(ann.id);
   };
 
+  const arrangeCanvas = (mode: AutoLayoutMode) => {
+    const arranged = applyAutoLayout(rfNodes, rfEdges, mode);
+    if (arranged === rfNodes) return;
+    setRfNodes(arranged);
+    void flowInstanceRef.current?.fitView({ padding: 0.15 });
+  };
+
   return (
     <div className="flex-1 flex flex-col min-h-[calc(100vh-3.5rem)]">
       <CanvasToolbar
@@ -622,12 +654,13 @@ export function EnvironmentCanvasPage() {
         isSaving={actions.saveMutation.isPending}
         isResetting={actions.previewResetMutation.isPending}
         onRefreshLive={() => actions.refreshLiveMutation.mutate()}
-        onAutoLayout={() => setRfNodes((prev) => applyDagreAutoLayout(prev, rfEdges))}
+        onAutoLayout={arrangeCanvas}
         onOpenThirdParty={() => setThirdPartyOpen(true)}
         onOpenExternal={() => setExternalOpen(true)}
         onAddNote={() => addAnnotation('note')}
         onAddZone={() => addAnnotation('zone')}
         onOpenHaModal={() => setHaModalOpen(true)}
+        onOpenMonitoring={monitoring ? () => setMonitoringOpen(true) : undefined}
         onOpenResetModal={() => {
           setResetIncludeBindings(false);
           setResetModalOpen(true);
@@ -635,6 +668,25 @@ export function EnvironmentCanvasPage() {
         onSave={() => actions.saveMutation.mutate()}
         onExportImage={(fmt) => void actions.exportImage(fmt)}
       />
+
+      {canEdit && pendingMonitoring && (
+        <p role="status" className="border-b border-[var(--border-color)] px-4 py-2 text-xs">
+          {t('monitoring.stageHint')}
+        </p>
+      )}
+      {canEdit && monitoringOpen && monitoring && envId && (
+        <DiagramMonitoringDialog
+          key={envId}
+          envId={envId}
+          rules={monitoring.defaults}
+          overrides={pendingMonitoring ?? monitoring.overrides}
+          onStage={(value) => {
+            setMonitoringDraft({ envId, value });
+            setMonitoringOpen(false);
+          }}
+          onClose={() => setMonitoringOpen(false)}
+        />
+      )}
 
       {canEdit && pendingReset && (
         <div
@@ -679,8 +731,11 @@ export function EnvironmentCanvasPage() {
             zoneTitleClickIdRef.current = nodeEl?.getAttribute('data-id') ?? null;
           }}
         >
-          <ReactFlow
+          <ReactFlow<Node, Edge>
             nodes={rfNodes}
+            onInit={(instance) => {
+              flowInstanceRef.current = instance;
+            }}
             edges={rfEdges.map((e) => ({
               ...e,
               selected: e.id === selectedEdgeId || e.selected,
@@ -779,6 +834,7 @@ export function EnvironmentCanvasPage() {
 
         {selectedNode && (
           <ComponentInspector
+            key={selectedNode.nodeKey}
             selectedNode={selectedNode}
             groups={groups}
             canEdit={canEdit}

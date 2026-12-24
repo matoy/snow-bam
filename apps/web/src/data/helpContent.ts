@@ -103,24 +103,28 @@ export const HELP_TOPICS: HelpTopic[] = [
     steps: {
       en: [
         'Click "Refresh Centreon Live" to pull real-time health for all displayed hosts/services.',
+        'Use "Auto Layout" to organize components by dependency, in a compact grid, or in lanes by role. Notes and zones stay in place; save to keep the new layout.',
         'Click any component to open the Inspector Drawer (icon picker, impact mode, HA pool, Centreon binding, ServiceNow & Centreon deep links).',
         'Create an HA Pool (e.g. Web Frontends behind a Load Balancer) with Min Healthy = 1 so one failed node shows Warning (Degraded) instead of Critical.',
         'Click "Save Changes" to persist layout, groups, notes, and zones in PostgreSQL.',
       ],
       fr: [
         'Cliquez sur « Rafraîchir Centreon Live » pour actualiser en direct les objets affichés.',
+        'Choisissez une disposition automatique : hiérarchie par dépendances, grille compacte ou couloirs par rôle. Les notes et zones restent en place ; enregistrez pour conserver la nouvelle disposition.',
         'Cliquez sur un composant pour ouvrir l’inspecteur (icône, impact, pool HA, liaison Centreon, liens directs).',
         'Créez un Pool HA (ex. frontaux derrière un load balancer) avec Min Sain = 1 afin que la panne d’un frontal passe l’app en Dégradé (Warning) et non Critique.',
         'Cliquez sur « Enregistrer » pour sauvegarder dans PostgreSQL.',
       ],
       es: [
         'Use «Actualizar Centreon en vivo» para refrescar el estado real de los nodos visibles.',
+        'Elija una disposición automática: jerarquía de dependencias, cuadrícula compacta o carriles por función. Las notas y las zonas no se mueven; guarde para conservar la disposición.',
         'Haga clic en un nodo para abrir el inspector (icono, impacto, pool HA, vinculación Centreon).',
         'Cree un grupo HA para que un frontal caído muestre Advertencia (Degradado) en lugar de Crítico.',
         'Guarde los cambios en PostgreSQL.',
       ],
       de: [
         'Klicken Sie auf „Centreon live aktualisieren“, um den Echtzeitstatus anzuzeigen.',
+        'Wählen Sie ein Auto-Layout: Abhängigkeitshierarchie, kompaktes Raster oder Spalten nach Rolle. Notizen und Zonen bleiben an ihrer Position; speichern Sie das neue Layout.',
         'Wählen Sie eine Komponente für den Inspektor (Symbol, Auswirkung, HA-Pool, Centreon-Zuordnung).',
         'Erstellen Sie einen HA-Pool, damit der Ausfall eines Frontends Warnung (Eingeschränkt) statt Kritisch meldet.',
         'Speichern Sie alle Änderungen in PostgreSQL.',

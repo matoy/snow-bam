@@ -4,7 +4,9 @@ import type { Edge, Node } from '@xyflow/react';
 import { toPng, toSvg } from 'html-to-image';
 import { useTranslation } from 'react-i18next';
 import type {
+  CentreonBinding,
   DiagramAnnotation,
+  DiagramMonitoringOverrides,
   DiagramNode,
   EnvironmentDiagramResponse,
   IconKey,
@@ -33,6 +35,7 @@ interface UseCanvasActionsParams {
   extIcon: IconKey;
   pendingReset: boolean;
   pendingResetBindings: boolean;
+  monitoringOverrides?: DiagramMonitoringOverrides;
   onAfterSave: () => void;
   onAfterPreviewReset: (fresh: EnvironmentDiagramResponse, resetBindings: boolean) => void;
   onAfterAddThirdParty: () => void;
@@ -75,7 +78,7 @@ export function useCanvasActions(params: UseCanvasActionsParams) {
       });
       return apiFetch<EnvironmentDiagramResponse>(`/api/v1/environments/${envId}/diagram`, {
         method: 'PUT',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, monitoringOverrides: params.monitoringOverrides }),
       });
     },
     onSuccess: (updated) => {
@@ -137,14 +140,7 @@ export function useCanvasActions(params: UseCanvasActionsParams) {
   });
 
   const bindingMutation = useMutation({
-    mutationFn: (payload: {
-      nodeKey: string;
-      mode: 'auto' | 'host' | 'services' | 'none';
-      hostId: number | null;
-      hostName: string | null;
-      serviceIds: number[];
-      serviceNames: string[];
-    }) =>
+    mutationFn: (payload: CentreonBinding & { nodeKey: string }) =>
       apiFetch<EnvironmentDiagramResponse>(
         `/api/v1/environments/${envId}/diagram/nodes/${encodeURIComponent(payload.nodeKey)}/binding`,
         { method: 'PUT', body: JSON.stringify(payload) },

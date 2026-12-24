@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { and, eq, inArray } from 'drizzle-orm';
 import {
+  LB_SERVICE_CLASS,
   classifyCmdbItem,
   extractDeviceType,
   matchesClassFilterList,
@@ -14,6 +15,7 @@ import { getDb } from '../../db/client.js';
 import {
   cmdbItems,
   cmdbRelations,
+  type diagramNodes,
   domainApplications,
   teamApplications,
   teams,
@@ -170,12 +172,33 @@ export interface DerivedCmdbHaPools {
   mergedGroups: RedundancyGroup[];
 }
 
+export function resolvePoolMembership(
+  saved:
+    | Pick<typeof diagramNodes.$inferSelect, 'redundancyGroupId' | 'poolMembershipOverride'>
+    | undefined,
+  sysClassName: string | undefined,
+  autoId: string | undefined,
+) {
+  // Older layouts stored a null for LB services even when the user never set a pool.
+  const poolMembershipOverride =
+    saved?.poolMembershipOverride ??
+    Boolean(saved && (saved.redundancyGroupId !== null || sysClassName !== LB_SERVICE_CLASS));
+  return {
+    autoRedundancyGroupId: autoId ?? null,
+    poolMembershipOverride,
+    redundancyGroupId: poolMembershipOverride
+      ? (saved?.redundancyGroupId ?? null)
+      : (autoId ?? null),
+  };
+}
+
 export function deriveCmdbHaPools(
   envItemId: string,
   traversed: { componentSysIds: Set<string>; componentEdges: TraversedCmdbEdge[] },
   cmdbBySysId: Map<string, typeof cmdbItems.$inferSelect>,
   savedGroups: RedundancyGroup[],
   schema: CmdbSchemaConfig,
+  allowLbPoolMembers = true,
 ): DerivedCmdbHaPools {
   const poolSysIds = new Set<string>();
   const groupByPoolSysId = new Map<string, RedundancyGroup>();
@@ -234,7 +257,13 @@ export function deriveCmdbHaPools(
         schema,
         targetDeviceType,
       ).kind;
-      if (targetKind === 'ha_pool' || targetKind === 'load_balancer') continue;
+      if (targetKind === 'ha_pool') continue;
+      if (
+        targetItem.sysClassName === LB_SERVICE_CLASS
+          ? !allowLbPoolMembers
+          : targetKind === 'load_balancer'
+      )
+        continue;
       if (!autoGroupIdByMemberSysId.has(edge.targetSysId)) {
         autoGroupIdByMemberSysId.set(edge.targetSysId, group.id);
       }
