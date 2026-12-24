@@ -8,12 +8,22 @@ import { requireGlobalAdmin } from '../../security/auth.js';
 import { recordAudit } from '../../services/audit.service.js';
 import { findOrPreprovisionUser } from './helpers.js';
 
+export const UpdateGlobalRoleSchema = z.object({ globalRole: GlobalRoleSchema.nullable() });
+
+export const InviteUserSchema = z.object({
+  email: z.string().email(),
+  displayName: z.string().optional(),
+  globalRole: GlobalRoleSchema.nullable().default(null),
+});
+
+export const UpdateUserStatusSchema = z.object({ status: z.enum(['ACTIVE', 'DISABLED']) });
+
 export async function governanceUserRoutes(app: FastifyInstance): Promise<void> {
   app.put('/api/v1/governance/users/:userId/global-role', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
     const { userId } = req.params as { userId: string };
-    const parsed = z.object({ globalRole: GlobalRoleSchema.nullable() }).safeParse(req.body);
+    const parsed = UpdateGlobalRoleSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid global role' });
 
     const db = getDb();
@@ -54,13 +64,7 @@ export async function governanceUserRoutes(app: FastifyInstance): Promise<void> 
   app.post('/api/v1/governance/users/invite', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        email: z.string().email(),
-        displayName: z.string().optional(),
-        globalRole: GlobalRoleSchema.nullable().default(null),
-      })
-      .safeParse(req.body);
+    const parsed = InviteUserSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid user invite payload' });
 
     const invited = await findOrPreprovisionUser(parsed.data.email, parsed.data.displayName);
@@ -85,7 +89,7 @@ export async function governanceUserRoutes(app: FastifyInstance): Promise<void> 
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
     const { userId } = req.params as { userId: string };
-    const parsed = z.object({ status: z.enum(['ACTIVE', 'DISABLED']) }).safeParse(req.body);
+    const parsed = UpdateUserStatusSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid user status payload' });
 
     if (userId === admin.id && parsed.data.status === 'DISABLED') {

@@ -1,0 +1,23 @@
+{
+  "$schema": "../../node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "plugins": ["@stryker-mutator/vitest-runner"],
+  "vitest": {
+    "configFile": "vitest.mutation.config.ts"
+  },
+  "mutate": [
+    "src/services/diagram/matching.ts",
+    "src/services/diagram/scope.ts:141-394",
+    "src/services/downtime/change-resolution.ts:13-217"
+  ],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "progress-append-only", "html"],
+  "clearTextReporter": {
+    "allowColor": false
+  },
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  }
+}

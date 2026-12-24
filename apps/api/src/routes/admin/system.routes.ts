@@ -24,6 +24,17 @@ import { startFullManualSync } from '../../services/sync.service.js';
 import { recordAudit } from '../../services/audit.service.js';
 import { invalidateHealthSummaryCache } from '../../services/diagram.service.js';
 
+export const SchedulerSettingsSchema = z.object({
+  serviceNow: z.object({
+    autoSyncEnabled: z.boolean(),
+    catalogSyncIntervalMinutes: z.number().int().min(5).max(10080),
+  }),
+  centreon: z.object({
+    autoSyncEnabled: z.boolean(),
+    pollingIntervalSeconds: z.number().int().min(15).max(86400),
+  }),
+});
+
 export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
   // Public read-only UI branding so Login page and App shell render configured theme & logo
   app.get('/api/v1/branding', async () => {
@@ -43,18 +54,7 @@ export async function adminSystemRoutes(app: FastifyInstance): Promise<void> {
   app.put('/api/v1/admin/settings/scheduler', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        serviceNow: z.object({
-          autoSyncEnabled: z.boolean(),
-          catalogSyncIntervalMinutes: z.number().int().min(5).max(10080),
-        }),
-        centreon: z.object({
-          autoSyncEnabled: z.boolean(),
-          pollingIntervalSeconds: z.number().int().min(15).max(86400),
-        }),
-      })
-      .safeParse(req.body);
+    const parsed = SchedulerSettingsSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
         .code(400)

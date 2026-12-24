@@ -21,6 +21,7 @@ import { domainsRoutes } from './routes/domains.routes.js';
 import { applicationsRoutes } from './routes/applications.routes.js';
 import { diagramRoutes } from './routes/diagram.routes.js';
 import { downtimeRoutes } from './routes/downtime.routes.js';
+import { openApiRoutes } from './routes/openapi.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -115,6 +116,7 @@ export async function buildApp() {
   await app.register(applicationsRoutes);
   await app.register(diagramRoutes);
   await app.register(downtimeRoutes);
+  await app.register(openApiRoutes);
 
   // Serve built React SPA when present (production single-container mode)
   const webDistDir = path.resolve(__dirname, '../../web/dist');

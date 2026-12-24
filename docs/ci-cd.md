@@ -44,7 +44,7 @@ In PowerShell, set the variable first with `$env:DATABASE_URL = '...'`.
 
 Two checks run on demand and are not part of CI:
 
-- **`npm run test:mutation`** (about 90 seconds) alters the RBAC and health roll-up rules and verifies that a test fails each time. Read the survivors to find missing cases.
+- **`npm run test:mutation`** (a few minutes) alters the RBAC, health roll-up, Centreon matching, diagram traversal and change resolution rules and verifies that a test fails each time. Read the survivors to find missing cases.
 - **`npm run test:load`** sends concurrent read requests to a running instance. It fails on any error or when the 95th percentile exceeds the limit. It requires `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD`.
 
 | Variable          | Default                 | Meaning                             |
@@ -53,6 +53,8 @@ Two checks run on demand and are not part of CI:
 | `LOAD_USERS`      | `20`                    | Concurrent users                    |
 | `LOAD_SECONDS`    | `15`                    | Duration                            |
 | `LOAD_MAX_P95_MS` | `1000`                  | Maximum 95th percentile per request |
+
+`npm run test:e2e` (Playwright) relies on mock connector data: a global setup logs in with `E2E_ADMIN_EMAIL` / `E2E_ADMIN_PASSWORD` and stops the run immediately with an explicit message when the instance at `E2E_BASE_URL` is not in mock mode.
 
 ### TypeScript Versions
 
@@ -105,7 +107,7 @@ Two checks run on demand and are not part of CI:
 
 Runs every Monday at 04:00 UTC and on manual dispatch, without blocking any merge or deployment:
 
-- **Mutation testing** (`npm run test:mutation`, Stryker on `packages/shared`): the HTML report is uploaded as a workflow artifact.
+- **Mutation testing** (`npm run test:mutation`, Stryker): covers `packages/shared` (health roll-up, RBAC) and the API's pure computation services, using only their database-free unit tests (`apps/api/vitest.mutation.config.ts`): Centreon matching (`services/diagram/matching.ts`), CMDB graph traversal and HA pool derivation for diagrams (`services/diagram/scope.ts`) and change-to-environment resolution (`services/downtime/change-resolution.ts`). Both HTML reports are uploaded as one workflow artifact.
 - **Load test** (`npm run test:load`): builds the app, starts it in mock mode against a PostgreSQL service, then runs 10 virtual users for 30 seconds and checks the p95 latency budget.
 
 ## Supply-Chain Hardening

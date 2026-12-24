@@ -13,6 +13,7 @@ Snow-BAM is a TypeScript monorepo (`npm workspaces`, Node.js 26):
   - `src/routes/admin/`: `system.routes.ts`, `connectors.routes.ts`, `database.routes.ts`
   - `src/routes/applications/`: `helpers.ts`, `catalog.routes.ts`, `detail.routes.ts`
   - `src/routes/governance/`: `helpers.ts`, `users.routes.ts`, `domains.routes.ts`, `teams.routes.ts`
+  - `src/openapi/`: route catalog and OpenAPI 3.1 generator built from the request Zod schemas (see [REST API](api.md))
 - **`apps/web`**: React 19 + Vite 8 (Rolldown vendor `codeSplitting` + `React.lazy` routes) + Tailwind CSS v4 + `@xyflow/react` v13 + `@dagrejs/dagre` v3 + `html-to-image` v2 + `lucide-react` v1 + `i18next` (`en`, `fr`, `es`, `de`) + TanStack Query + global `ErrorBoundary` & unified `ToastProvider` (`useToast`).
   - Feature modules: `src/features/admin/`, `src/features/canvas/` (incl. `buildFlowElements.ts`, `useCanvasActions.ts`), `src/features/catalog/`, `src/features/domains/`, `src/features/downtime/`, `src/features/governance/`
 - **`e2e`**: Playwright Chromium browser end-to-end test suite (14 workflows, including `@axe-core/playwright` WCAG 2.2 AA audit).

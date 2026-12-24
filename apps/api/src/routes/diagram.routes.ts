@@ -30,6 +30,34 @@ import { refreshCentreonLiveForHosts } from '../services/sync.service.js';
 import { getCentreonConnector, getSnowConnector } from '../connectors/factory.js';
 import { recordAudit } from '../services/audit.service.js';
 
+export const ThirdPartyCiSchema = z.object({ sysId: z.string().min(1) });
+
+export const ExternalComponentSchema = z.object({
+  label: z.string().min(1).max(160),
+  subtitle: z.string().max(160).optional(),
+  description: z.string().max(500).optional(),
+  customIconKey: IconKeySchema.default('external-system'),
+});
+
+export const CentreonBindingBodySchema = z
+  .object({
+    mode: CentreonBindingModeSchema,
+    hostId: z.number().int().nullable().default(null),
+    hostName: z.string().nullable().default(null),
+    serviceIds: z.array(z.number().int()).default([]),
+    serviceNames: z.array(z.string()).default([]),
+    checkTargets: z.array(CentreonCheckTargetSchema).max(100).default([]),
+  })
+  .refine(
+    ({ mode, hostId, serviceIds, checkTargets }) =>
+      checkTargets.length === 0 ||
+      (mode === 'services' &&
+        hostId === null &&
+        serviceIds.length === 0 &&
+        new Set(checkTargets.map(({ hostId, serviceId }) => `${hostId}:${serviceId}`)).size ===
+          checkTargets.length),
+  );
+
 /** Resolves the caller and environment, or sends the matching 401/403/404 and returns null. */
 async function authorizeEnvironment(
   req: FastifyRequest,
@@ -155,7 +183,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
     if (!access) return;
     const { envId, user } = access;
 
-    const parsed = z.object({ sysId: z.string().min(1) }).safeParse(req.body);
+    const parsed = ThirdPartyCiSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid sysId' });
 
     const snow = await getSnowConnector();
@@ -221,14 +249,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
     if (!access) return;
     const { envId, user } = access;
 
-    const parsed = z
-      .object({
-        label: z.string().min(1).max(160),
-        subtitle: z.string().max(160).optional(),
-        description: z.string().max(500).optional(),
-        customIconKey: IconKeySchema.default('external-system'),
-      })
-      .safeParse(req.body);
+    const parsed = ExternalComponentSchema.safeParse(req.body);
     if (!parsed.success)
       return reply.code(400).send({ error: 'Invalid external component payload' });
 
@@ -260,25 +281,7 @@ export async function diagramRoutes(app: FastifyInstance): Promise<void> {
     const { envId, user } = access;
     const { nodeKey } = req.params as { nodeKey: string };
 
-    const parsed = z
-      .object({
-        mode: CentreonBindingModeSchema,
-        hostId: z.number().int().nullable().default(null),
-        hostName: z.string().nullable().default(null),
-        serviceIds: z.array(z.number().int()).default([]),
-        serviceNames: z.array(z.string()).default([]),
-        checkTargets: z.array(CentreonCheckTargetSchema).max(100).default([]),
-      })
-      .refine(
-        ({ mode, hostId, serviceIds, checkTargets }) =>
-          checkTargets.length === 0 ||
-          (mode === 'services' &&
-            hostId === null &&
-            serviceIds.length === 0 &&
-            new Set(checkTargets.map(({ hostId, serviceId }) => `${hostId}:${serviceId}`)).size ===
-              checkTargets.length),
-      )
-      .safeParse(req.body);
+    const parsed = CentreonBindingBodySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid Centreon binding' });
 
     const db = getDb();

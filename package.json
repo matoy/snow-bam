@@ -6,7 +6,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=24.0.0"
   },
   "workspaces": [
     "packages/shared",
@@ -24,7 +24,8 @@
     "test:coverage": "npm run build --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/api && npm run test:coverage --workspace=@snow-bam/web",
     "test:e2e": "playwright test",
     "test:load": "node scripts/load-test.mjs",
-    "test:mutation": "npm run test:mutation --workspace=@snow-bam/shared",
+    "test:mutation": "npm run test:mutation --workspace=@snow-bam/shared && npm run test:mutation --workspace=@snow-bam/api",
+    "docs:api": "npm run build --workspace=@snow-bam/shared && npm run docs:api --workspace=@snow-bam/api",
     "verify:local": "npm run format:check && npm run build --workspace=@snow-bam/shared && npm run typecheck && npm run lint && npm run test",
     "db:migrate": "npm run db:migrate --workspace=@snow-bam/api"
   },

@@ -11,7 +11,9 @@
     "start": "node dist/server.js",
     "db:migrate": "node dist/db/run-migrate.js",
     "test": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "test:mutation": "stryker run",
+    "docs:api": "tsx src/openapi/generate.ts"
   },
   "dependencies": {
     "@fastify/compress": "^9.4.3",

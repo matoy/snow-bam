@@ -10,7 +10,7 @@ Please **do not open a public issue** for security problems.
 
 1. Use GitHub's private reporting: **Security → Report a vulnerability** on this repository.
 2. Include the affected version or commit, the impact, reproduction steps and, if possible, a proof of concept.
-3. You will get an acknowledgement within 5 business days and a remediation plan once the report is confirmed. Fixes are released as a new image and listed in [CHANGELOG.md](CHANGELOG.md).
+3. You will get an acknowledgement within 5 business days and a remediation plan once the report is confirmed. Fixes are released as a new image and described in the GitHub release notes.
 
 Please give us reasonable time to fix the issue before disclosing it.
 

@@ -17,15 +17,17 @@ import { SETTING_KEYS, getOidcConfig, getSecret } from '../services/settings.ser
 import { recordAudit } from '../services/audit.service.js';
 import { getEnv } from '../config.js';
 
-const LocalLoginSchema = z.object({
+export const LocalLoginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
 });
 
-const PreferencesSchema = z.object({
+export const PreferencesSchema = z.object({
   locale: SupportedLocaleSchema.optional(),
   theme: ThemeModeSchema.optional(),
 });
+
+export const ImpersonateSchema = z.object({ userId: z.string().uuid() });
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/auth/providers', async () => {
@@ -158,7 +160,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(403).send({ error: 'Global Administrator role required' });
       }
 
-      const parsed = z.object({ userId: z.string().uuid() }).safeParse(req.body);
+      const parsed = ImpersonateSchema.safeParse(req.body);
       if (!parsed.success) {
         return reply.code(400).send({ error: 'Invalid target user ID' });
       }

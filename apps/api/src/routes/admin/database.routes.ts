@@ -20,6 +20,11 @@ import {
 } from '../../services/scheduler.service.js';
 import { recordAudit } from '../../services/audit.service.js';
 
+export const CreateSnapshotSchema = z.object({
+  label: z.string().max(120).optional(),
+  includeSecrets: z.boolean().optional(),
+});
+
 export async function adminDatabaseRoutes(app: FastifyInstance): Promise<void> {
   // Database Snapshot Settings
   app.put('/api/v1/admin/settings/db-snapshots', async (req, reply) => {
@@ -118,12 +123,7 @@ export async function adminDatabaseRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/v1/admin/db/snapshots', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        label: z.string().max(120).optional(),
-        includeSecrets: z.boolean().optional(),
-      })
-      .safeParse(req.body ?? {});
+    const parsed = CreateSnapshotSchema.safeParse(req.body ?? {});
     const snap = await createDatabaseSnapshot({
       label: parsed.success ? parsed.data.label : undefined,
       trigger: 'manual',

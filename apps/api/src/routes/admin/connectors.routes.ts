@@ -28,6 +28,46 @@ import { getCentreonConnector, getSnowConnector } from '../../connectors/factory
 import { sendTestNotification } from '../../services/notification.service.js';
 import { recordAudit } from '../../services/audit.service.js';
 
+export const ConnectorModeBodySchema = z.object({ mode: ConnectorModeSchema });
+
+export const ServiceNowSettingsBodySchema = z.object({
+  config: ServiceNowConfigSchema,
+  secrets: z
+    .object({
+      password: z.string().optional(),
+      clientSecret: z.string().optional(),
+    })
+    .default({}),
+});
+
+export const CentreonSettingsBodySchema = z.object({
+  config: CentreonConfigSchema,
+  secrets: z
+    .object({
+      password: z.string().optional(),
+      apiToken: z.string().optional(),
+    })
+    .default({}),
+});
+
+export const OidcSettingsBodySchema = z.object({
+  config: OidcConfigSchema,
+  secrets: z.object({ clientSecret: z.string().optional() }).default({}),
+});
+
+export const NotificationSettingsBodySchema = z.object({
+  config: NotificationConfigSchema,
+  secrets: z
+    .object({
+      smtpPassword: z.string().optional(),
+      graphClientSecret: z.string().optional(),
+      webhookToken: z.string().optional(),
+    })
+    .default({}),
+});
+
+export const TestNotificationSchema = z.object({ email: z.string().email().optional() });
+
 export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/v1/admin/settings', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
@@ -38,7 +78,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
   app.put('/api/v1/admin/settings/connector-mode', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z.object({ mode: ConnectorModeSchema }).safeParse(req.body);
+    const parsed = ConnectorModeBodySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid connector mode' });
     await setConnectorMode(parsed.data.mode, admin.id);
     await rescheduleBackgroundSchedulers();
@@ -55,17 +95,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
   app.put('/api/v1/admin/settings/servicenow', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        config: ServiceNowConfigSchema,
-        secrets: z
-          .object({
-            password: z.string().optional(),
-            clientSecret: z.string().optional(),
-          })
-          .default({}),
-      })
-      .safeParse(req.body);
+    const parsed = ServiceNowSettingsBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
         .code(400)
@@ -86,17 +116,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
   app.put('/api/v1/admin/settings/centreon', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        config: CentreonConfigSchema,
-        secrets: z
-          .object({
-            password: z.string().optional(),
-            apiToken: z.string().optional(),
-          })
-          .default({}),
-      })
-      .safeParse(req.body);
+    const parsed = CentreonSettingsBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
         .code(400)
@@ -117,12 +137,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
   app.put('/api/v1/admin/settings/oidc', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        config: OidcConfigSchema,
-        secrets: z.object({ clientSecret: z.string().optional() }).default({}),
-      })
-      .safeParse(req.body);
+    const parsed = OidcSettingsBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply.code(400).send({ error: 'Invalid OIDC settings', issues: parsed.error.issues });
     }
@@ -145,18 +160,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
   app.put('/api/v1/admin/settings/notifications', async (req, reply) => {
     const admin = requireGlobalAdmin(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        config: NotificationConfigSchema,
-        secrets: z
-          .object({
-            smtpPassword: z.string().optional(),
-            graphClientSecret: z.string().optional(),
-            webhookToken: z.string().optional(),
-          })
-          .default({}),
-      })
-      .safeParse(req.body);
+    const parsed = NotificationSettingsBodySchema.safeParse(req.body);
     if (!parsed.success) {
       return reply
         .code(400)
@@ -244,7 +248,7 @@ export async function adminConnectorsRoutes(app: FastifyInstance): Promise<void>
     async (req, reply) => {
       const admin = requireGlobalAdmin(req, reply);
       if (!admin) return;
-      const parsed = z.object({ email: z.string().email().optional() }).safeParse(req.body ?? {});
+      const parsed = TestNotificationSchema.safeParse(req.body ?? {});
       const targetEmail = parsed.success && parsed.data.email ? parsed.data.email : admin.email;
       return sendTestNotification(targetEmail);
     },

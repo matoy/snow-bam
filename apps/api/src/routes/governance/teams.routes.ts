@@ -13,21 +13,37 @@ import {
   normalizeManagedByGroupFilters,
 } from './helpers.js';
 
+export const CreateTeamSchema = z.object({
+  name: z.string().min(2).max(120),
+  description: z.string().max(400).optional(),
+  snowManagedByGroupFilter: z.string().max(160).nullable().optional(),
+  snowManagedByGroupFilters: z.array(z.string().trim().min(1).max(160)).max(50).optional(),
+  autoAssignMatchingApps: z.boolean().optional(),
+});
+
+export const UpdateTeamSchema = z.object({
+  name: z.string().min(2).max(120).optional(),
+  description: z.string().max(400).nullable().optional(),
+  snowManagedByGroupFilter: z.string().max(160).nullable().optional(),
+  snowManagedByGroupFilters: z.array(z.string().trim().min(1).max(160)).max(50).optional(),
+  autoAssignMatchingApps: z.boolean().optional(),
+});
+
+export const AddTeamMemberSchema = z.object({
+  email: z.string().email(),
+  displayName: z.string().optional(),
+  role: TeamRoleSchema,
+});
+
+export const AppItemBodySchema = z.object({ appItemId: z.string().uuid() });
+
 export async function governanceTeamRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/v1/governance/domains/:domainId/teams', async (req, reply) => {
     const { domainId } = req.params as { domainId: string };
     const actor = requireDomainManager(req, reply, domainId);
     if (!actor) return;
 
-    const parsed = z
-      .object({
-        name: z.string().min(2).max(120),
-        description: z.string().max(400).optional(),
-        snowManagedByGroupFilter: z.string().max(160).nullable().optional(),
-        snowManagedByGroupFilters: z.array(z.string().trim().min(1).max(160)).max(50).optional(),
-        autoAssignMatchingApps: z.boolean().optional(),
-      })
-      .safeParse(req.body);
+    const parsed = CreateTeamSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid team payload' });
 
     const filters =
@@ -81,15 +97,7 @@ export async function governanceTeamRoutes(app: FastifyInstance): Promise<void> 
     const actor = requireDomainManager(req, reply, team.domainId);
     if (!actor) return;
 
-    const parsed = z
-      .object({
-        name: z.string().min(2).max(120).optional(),
-        description: z.string().max(400).nullable().optional(),
-        snowManagedByGroupFilter: z.string().max(160).nullable().optional(),
-        snowManagedByGroupFilters: z.array(z.string().trim().min(1).max(160)).max(50).optional(),
-        autoAssignMatchingApps: z.boolean().optional(),
-      })
-      .safeParse(req.body);
+    const parsed = UpdateTeamSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid team update payload' });
 
     const nextName = parsed.data.name !== undefined ? parsed.data.name.trim() : team.name;
@@ -203,13 +211,7 @@ export async function governanceTeamRoutes(app: FastifyInstance): Promise<void> 
     const actor = requireTeamManager(req, reply, teamId, team.domainId);
     if (!actor) return;
 
-    const parsed = z
-      .object({
-        email: z.string().email(),
-        displayName: z.string().optional(),
-        role: TeamRoleSchema,
-      })
-      .safeParse(req.body);
+    const parsed = AddTeamMemberSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid team member payload' });
 
     const targetUser = await findOrPreprovisionUser(parsed.data.email, parsed.data.displayName);
@@ -260,7 +262,7 @@ export async function governanceTeamRoutes(app: FastifyInstance): Promise<void> 
 
     const actor = requireDomainManager(req, reply, team.domainId);
     if (!actor) return;
-    const parsed = z.object({ appItemId: z.string().uuid() }).safeParse(req.body);
+    const parsed = AppItemBodySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid app assignment' });
 
     await db

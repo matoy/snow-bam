@@ -13,17 +13,32 @@ import {
 import { recordAudit } from '../../services/audit.service.js';
 import { findOrPreprovisionUser } from './helpers.js';
 
+export const CreateDomainSchema = z.object({
+  name: z.string().min(2).max(120),
+  description: z.string().max(400).optional(),
+  snowItDomainFilter: z.string().max(120).optional(),
+});
+
+export const UpdateDomainSchema = z.object({
+  name: z.string().min(2).max(120).optional(),
+  description: z.string().max(400).nullable().optional(),
+  snowItDomainFilter: z.string().max(120).nullable().optional(),
+  autoAssignMatchingApps: z.boolean().optional(),
+});
+
+export const AddDomainMemberSchema = z.object({
+  email: z.string().email(),
+  displayName: z.string().optional(),
+  role: DomainRoleSchema,
+});
+
+export const AppItemBodySchema = z.object({ appItemId: z.string().uuid() });
+
 export async function governanceDomainRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/v1/governance/domains', async (req, reply) => {
     const admin = requireDomainManagementGlobal(req, reply);
     if (!admin) return;
-    const parsed = z
-      .object({
-        name: z.string().min(2).max(120),
-        description: z.string().max(400).optional(),
-        snowItDomainFilter: z.string().max(120).optional(),
-      })
-      .safeParse(req.body);
+    const parsed = CreateDomainSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid domain payload' });
 
     const db = getDb();
@@ -50,14 +65,7 @@ export async function governanceDomainRoutes(app: FastifyInstance): Promise<void
     const admin = requireDomainManagementGlobal(req, reply);
     if (!admin) return;
     const { domainId } = req.params as { domainId: string };
-    const parsed = z
-      .object({
-        name: z.string().min(2).max(120).optional(),
-        description: z.string().max(400).nullable().optional(),
-        snowItDomainFilter: z.string().max(120).nullable().optional(),
-        autoAssignMatchingApps: z.boolean().optional(),
-      })
-      .safeParse(req.body);
+    const parsed = UpdateDomainSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid domain update payload' });
 
     const db = getDb();
@@ -187,13 +195,7 @@ export async function governanceDomainRoutes(app: FastifyInstance): Promise<void
   app.post('/api/v1/governance/domains/:domainId/members', async (req, reply) => {
     if (!requireAuth(req, reply)) return;
     const { domainId } = req.params as { domainId: string };
-    const parsed = z
-      .object({
-        email: z.string().email(),
-        displayName: z.string().optional(),
-        role: DomainRoleSchema,
-      })
-      .safeParse(req.body);
+    const parsed = AddDomainMemberSchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid domain member payload' });
 
     const actor =
@@ -240,7 +242,7 @@ export async function governanceDomainRoutes(app: FastifyInstance): Promise<void
     const { domainId } = req.params as { domainId: string };
     const actor = requireDomainManager(req, reply, domainId);
     if (!actor) return;
-    const parsed = z.object({ appItemId: z.string().uuid() }).safeParse(req.body);
+    const parsed = AppItemBodySchema.safeParse(req.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Invalid app assignment' });
 
     const db = getDb();

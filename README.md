@@ -52,7 +52,8 @@ npm run test           # shared + api + web unit/component/integration tests
 npm run test:coverage  # enforces coverage thresholds on every package (requires DATABASE_URL)
 npm run test:e2e       # 14 Playwright Chromium E2E workflows (incl. axe-core WCAG 2.2 AA audit)
 npm run test:load      # read-only load test against a running instance (on demand)
-npm run test:mutation  # mutation tests of the RBAC and health roll-up rules (on demand)
+npm run test:mutation  # mutation tests of the RBAC, health roll-up, CMDB matching/scope and change resolution rules (on demand)
+npm run docs:api       # regenerate docs/openapi.json after changing a route
 ```
 
 Without `DATABASE_URL`, the API integration tests are skipped and `test:coverage` fails its thresholds. See [Local testing](docs/ci-cd.md#local-testing) for a disposable database and the load test settings.
@@ -60,11 +61,11 @@ Without `DATABASE_URL`, the API integration tests are skipped and `test:coverage
 ## Documentation
 
 - [Architecture & Security](docs/architecture.md)
+- [REST API](docs/api.md) ([OpenAPI reference](docs/openapi.json))
 - [CMDB Relationship Model](docs/cmdb-model.md)
 - [Configuration & Entra ID OIDC](docs/configuration.md)
 - [Deployment & Operations](docs/deployment.md)
 - [CI/CD & DevSecOps Pipeline](docs/ci-cd.md)
-- [Changelog](CHANGELOG.md)
 - [Security Policy](SECURITY.md)
 
 ## License
