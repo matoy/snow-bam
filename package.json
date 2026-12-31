@@ -1,0 +1,56 @@
+{
+  "name": "snow-bam",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ServiceNow CMDB & Centreon 26.10 Business Application Modeling and Health Platform",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "workspaces": [
+    "packages/shared",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "npm run build --workspace=@snow-bam/shared && concurrently -k \"npm run dev --workspace=@snow-bam/api\" \"npm run dev --workspace=@snow-bam/web\"",
+    "build": "npm run build --workspace=@snow-bam/shared && npm run build --workspace=@snow-bam/api && npm run build --workspace=@snow-bam/web",
+    "typecheck": "npm run typecheck --workspace=@snow-bam/shared && npm run typecheck --workspace=@snow-bam/api && npm run typecheck --workspace=@snow-bam/web",
+    "lint": "eslint . --max-warnings 0",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
+    "format": "prettier --write \"**/*.{ts,tsx,js,mjs,json,css,yml,yaml,md}\"",
+    "test": "npm run build --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/shared && npm run test --workspace=@snow-bam/api && npm run test --workspace=@snow-bam/web",
+    "test:coverage": "npm run build --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/shared && npm run test:coverage --workspace=@snow-bam/api && npm run test:coverage --workspace=@snow-bam/web",
+    "test:e2e": "playwright test",
+    "test:load": "node scripts/load-test.mjs",
+    "test:mutation": "npm run test:mutation --workspace=@snow-bam/shared && npm run test:mutation --workspace=@snow-bam/api",
+    "docs:api": "npm run build --workspace=@snow-bam/shared && npm run docs:api --workspace=@snow-bam/api",
+    "verify:local": "npm run format:check && npm run build --workspace=@snow-bam/shared && npm run typecheck && npm run lint && npm run test",
+    "db:migrate": "npm run db:migrate --workspace=@snow-bam/api",
+    "db:reencrypt-secrets": "npm run db:reencrypt-secrets --workspace=@snow-bam/api"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.52.0",
+    "@stryker-mutator/core": "^10.3.0",
+    "@stryker-mutator/vitest-runner": "^10.3.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-jsx-a11y-x": "^0.2.1",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "prettier": "^3.5.3",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "glob": "^15.0.20",
+    "minimatch": "^11.0.31",
+    "@isaacs/nonrecursive-glob-match": "^1.1.14"
+  }
+}
