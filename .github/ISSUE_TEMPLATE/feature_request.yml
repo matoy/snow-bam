@@ -1,0 +1,31 @@
+name: Feature Request
+description: Propose a new feature or enhancement for Snow-BAM
+title: 'feat: '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem & Goal
+      description: Describe the user need and expected value.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: List verifiable conditions required before closing.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Functional Area
+      options:
+        - ServiceNow CMDB
+        - Centreon 26.10
+        - Architecture Canvas & HA Pools
+        - Downtime & Notifications
+        - RBAC & Governance
+        - Security & CI/CD
+        - Documentation / i18n
